@@ -69,7 +69,9 @@ const I = {
   key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14.5 8.5l2 2"/>', minus: '<path d="M5 12h14"/>', textup: '<path d="M4 19l5-13 5 13M6 14h6M17 11V5M14 8h6"/>',
   textdn: '<path d="M4 19l5-13 5 13M6 14h6M14 8h6"/>', next: '<path d="M9 5l7 7-7 7"/>', upload: '<path d="M12 20V9M7 13.5l5-5 5 5M5 4h14"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>', flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
-  calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>', scale: '<path d="M12 4v16M8 20h8M5 7h14M7 7l-3 7a3 3 0 0 0 6 0zM17 7l-3 7a3 3 0 0 0 6 0z"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  xbook: '<path d="M6.5 3.5H18a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H6.5A1.5 1.5 0 0 1 5 19V5a1.5 1.5 0 0 1 1.5-1.5z"/><path d="M9.5 9.5l5 5M14.5 9.5l-5 5"/>',
+  mark: '<path d="M4 20h4.5l10-10a2.6 2.6 0 0 0-3.7-3.7l-10 10z"/><path d="M13.5 7.5l3 3M3 22h18"/>', scale: '<path d="M12 4v16M8 20h8M5 7h14M7 7l-3 7a3 3 0 0 0 6 0zM17 7l-3 7a3 3 0 0 0 6 0z"/>',
 };
 const icon = (n, cls) => svgEl(`<svg class="ic${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n] || ''}</svg>`);
 M.icon = icon; M.ICONS = I;
@@ -314,8 +316,11 @@ M.studentTabs = () => {
   const cur = location.hash.replace(/^#\/?/, '');
   const t = (path, ic, label, on) => h('a', { href: '#/' + path, class: on ? 'on' : '', onclick: () => M.snd('tap') }, icon(ic), label);
   return h('nav', { class: 'tabbar', 'aria-label': 'Bo‘limlar' },
-    t('s', 'map', 'Topshiriqlar', cur === 's' || cur.startsWith('s/map')), t('s/reyting', 'trophy', 'Reyting', cur === 's/reyting'), t('s/profil', 'user', 'Profil', cur.startsWith('s/profil')));
+    t('s', 'map', 'Topshiriqlar', cur === 's' || cur.startsWith('s/map')), t('s/tahlil', 'chart', 'Tahlil', cur.startsWith('s/tahlil') || cur.startsWith('s/xatolar')),
+    t('s/reyting', 'trophy', 'Reyting', cur === 's/reyting'), t('s/profil', 'user', 'Profil', cur.startsWith('s/profil')));
 };
+/* press feedback on phones: iOS Safari shows :active only when the page listens to touches */
+document.addEventListener('touchstart', () => {}, { passive: true });
 M.teacherNav = () => {
   const cur = location.hash.replace(/^#\/?/, '');
   const T = [['t', 'grid', 'Umumiy'], ['t/oquvchilar', 'users', 'O‘quvchilar'], ['t/topshiriqlar', 'layers', 'Topshiriqlar'], ['t/reyting', 'trophy', 'Reyting'],

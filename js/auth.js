@@ -14,7 +14,7 @@ async function viewStudentLogin(qrId) {
     if (!qrId || (me && me.id === qrId)) { location.hash = '#/s'; return; }
     /* a login card was scanned on a phone where someone else is signed in */
     if (!(await M.confirm(`Bu telefonda ${me && me.name ? me.name : 'boshqa o‘quvchi'} kirgan. Chiqib, ${qrId} ID bilan kirasizmi?`, 'Ha, almashtirish', false, 'Boshqa ID'))) { location.hash = '#/s'; return; }
-    const t = M.sTok(); LS.del('s'); LS.del('me'); M.S.me = null; M.S.home = null; rpc('logout', { p_token: t }).catch(() => {});
+    const t = M.sTok(); if (me && me.id) { LS.del('xato:' + me.id); LS.del('mockar:' + me.id); } LS.del('s'); LS.del('me'); M.S.me = null; M.S.home = null; rpc('logout', { p_token: t }).catch(() => {});
   }
   const info = S.info || {};
   const main = M.page({ title: 'Kirish', back: '#/', cls: 'narrow' });
@@ -153,7 +153,7 @@ async function viewTeacherLogin() {
   setTimeout(() => pw.inp.focus(), 60);
 }
 
-M.logoutStudent = async () => { const t = M.sTok(); LS.del('s'); LS.del('me'); M.S.me = null; M.S.home = null; try { await rpc('logout', { p_token: t }); } catch (e) {} location.hash = '#/'; };
+M.logoutStudent = async () => { const t = M.sTok(), id = (M.S.me && M.S.me.id) || (LS.json('me', null) || {}).id; if (id) { LS.del('xato:' + id); LS.del('mockar:' + id); } LS.del('s'); LS.del('me'); M.S.me = null; M.S.home = null; try { await rpc('logout', { p_token: t }); } catch (e) {} location.hash = '#/'; };
 M.logoutTeacher = async () => { const t = M.tTok(); LS.del('t'); M.S.tme = null; try { await rpc('logout', { p_token: t }); } catch (e) {} location.hash = '#/'; };
 M.on(/^kirish$/, viewStudentLogin);
 M.on(/^kirish\/([1-9]\d{4})$/, viewStudentLogin);   // from the QR code on a login card
