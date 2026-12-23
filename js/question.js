@@ -54,7 +54,7 @@ M.lawUrl = (lx) => (/^\d+(#-\d+)?$/.test(String(lx || '')) ? 'https://lex.uz/uz/
 /* with the law library the article opens over the page, without it the link leads to lex.uz */
 M.refNode = (ref, lx) => { const u = M.lawUrl(lx); return !ref ? null : u && /#/.test(lx) && M.lawBook() ? h('button', { class: 'lawlink', type: 'button', onclick: () => { M.snd('tap'); M.lawOpen(lx); } }, icon('scale', 's'), h('span', null, ref), h('small', null, 'matnini o‘qish')) : u ? h('a', { class: 'lawlink', href: u, target: '_blank', rel: 'noopener' }, icon('scale', 's'), h('span', null, ref), h('small', null, 'lex.uz')) : h('small', { class: 'muted' }, ref); };
 /* under an answer: the explanation, the words of the law, the article (a link to lex.uz where there is one) */
-M.whyParts = (q) => [q.why ? h('p', { class: 'wx' }, q.why) : null, q.src ? h('q', null, q.src) : null, M.refNode(q.ref, q.lx)];
+M.whyParts = (q) => [q.why ? h('p', { class: 'wx' }, String(q.why).split('\n').map((x) => h('span', null, x))) : null, q.src ? h('q', null, q.src) : null, M.refNode(q.ref, q.lx)];
 /* "is there a mistake in this question?": a ready text for the teacher. Nothing is stored or sent by the site itself. */
 M.repBtn = (o) => h('button', { class: 'link rep', type: 'button', onclick: () => report(o) }, 'Savolda xato bormi?');
 function report({ mt, n, q, right }) {
