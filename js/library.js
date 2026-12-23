@@ -187,7 +187,7 @@ async function viewMaterial(id, secId) {
 const FROM_LEX = (d) => `Savollar lex.uz’dagi rasmiy qonun matnlari asosida tuzilgan (${d} holatiga). Har bir javob ostida modda matni va lex.uz havolasi bor. Har bir faktni tekshirib, so‘ng «Tasdiqlash»ni bosing.`;
 
 /* the teacher's marks on a mock stay on this device: number → [ok | no, fingerprint of the question, note] */
-const rk = (id) => 'review:' + id;
+const rk = (id) => M.revKey(id);
 const print32 = (o) => { let x = 5381; for (const c of JSON.stringify(o)) x = ((x << 5) + x + c.charCodeAt(0)) | 0; return (x >>> 0).toString(36); };
 M.reviewText = (title, marks) => { const l = Object.keys(marks || {}).map(Number).sort((a, b) => a - b).filter((n) => marks[n][0] === 'no').map((n) => `${n}-savol: ${marks[n][2] || 'to‘g‘ri emas'}`); return l.length ? `${title}, tekshiruv izohlari\n${l.join('\n')}` : ''; };
 function mockPage(main, mt, sec) {

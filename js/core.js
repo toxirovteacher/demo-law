@@ -215,7 +215,7 @@ M.rpc = async (fn, args = {}) => {
   const t = await r.text();
   let j = null; if (t) { try { j = JSON.parse(t); } catch (e) { j = null; } }
   if (!r.ok) {
-    const m = (j && j.message) || ('HTTP ' + r.status); const er = new Error(m); er.code = m; er.status = r.status;
+    const m = (j && j.message) || ('HTTP ' + r.status); const er = new Error(m); er.code = m; er.status = r.status; er.pg = (j && j.code) || '';
     if (m === 'auth') M.onAuthLost(fn);
     throw er;
   }
@@ -224,26 +224,68 @@ M.rpc = async (fn, args = {}) => {
 M.S = { info: null, me: null, home: null, tme: null };
 M.tTok = () => LS.get('t'); M.sTok = () => LS.get('s');
 
+/* Who is it? A phone or computer is often shared, so everything that waits or belongs to an exam carries its owner:
+   's:<ID>' a student, 't' the owner of the platform, 't:<no>' another teacher, null = not known (yet): then nothing is sent. */
+M.meId = () => (M.S.me && M.S.me.id) || (LS.json('me', null) || {}).id || '';
+M.who = (role) => {
+  if (role === 's') return M.sTok() && M.meId() ? 's:' + M.meId() : null;
+  const t = M.S.tme; return M.tTok() && t && t.role === 'teacher' ? (t.no == null || t.owner ? 't' : 't:' + t.no) : null;
+};
+M.exKey = (kind, ...rest) => [kind, M.meId() || '?', ...rest].join(':');   // 'mock:10001:mock-3:mock'
+M.revKey = (id) => `review:${M.who('t') || 't'}:${id}`;
+/* another person on this device: nothing of the last one stays in memory */
+M.forget = () => { const S = M.S; S.home = null; S.students = S.tests = null; S.results = {}; S.mat = {}; };
+/* not a refusal: no connection, a slow or busy server, a sign-in that ran out. The same thing sent later will go through. */
+M.later = (e) => !!e && (e.net || e.code === 'auth' || e.code === 'locked' || e.status >= 500 || e.status === 408 || e.status === 429 || e.pg === '57014' || /^PGRST/.test(e.pg || ''));
+
 /* results queue: stored until the server confirms (attempts, mock papers, scanned sheets) */
+let sending = null;
 M.Q = {
   all() { return LS.json('queue', []); }, put(l) { LS.put('queue', l); },
-  add(fn, args, key) { const l = M.Q.all().filter((x) => !(key && x.key === key)); l.push({ fn, args, key: key || null, at: Date.now() }); M.Q.put(l); },
-  async flush() {
-    const l = M.Q.all(); if (!l.length) return 0; let sent = 0; const keep = [];
-    for (const it of l) {
-      const tok = it.fn.startsWith('t_') ? M.tTok() : M.sTok();
-      if (!tok) { keep.push(it); continue; }
-      try { await M.rpc(it.fn, Object.assign({}, it.args, { p_token: tok })); sent++; }
-      catch (e) { if (e.net) keep.push(it); }          // a refused item never gets better: drop it
+  role: (fn) => (fn.startsWith('t_') ? 't' : 's'), tok: (fn) => (fn.startsWith('t_') ? M.tTok() : M.sTok()),
+  mine(fn) { const me = M.who(M.Q.role(fn)); return M.Q.all().filter((x) => x.fn === fn && me && x.who === me); },
+  add(fn, args, key, who) { who = who || M.who(M.Q.role(fn)) || '?'; const l = M.Q.all().filter((x) => !(key && x.key === key && x.who === who)); l.push({ qid: M.uuid(), fn, args, key: key || null, at: Date.now(), who }); M.Q.put(l); },
+  del(qid) { M.Q.put(M.Q.all().filter((x) => x.qid !== qid)); },
+  flush() { return sending || (sending = M.Q.run().finally(() => { sending = null; })); },
+  async run() {
+    if (!M.Q.all().length) return 0;
+    if (M.tTok() && !M.S.tme && M.Q.all().some((x) => x.fn.startsWith('t_'))) { try { const w = await M.rpc('whoami', { p_token: M.tTok() }); if (w && w.role === 'teacher') M.S.tme = w; } catch (e) { /* not known yet: nothing goes out */ } }
+    let sent = 0;
+    for (const it of M.Q.all()) {
+      const tok = M.Q.tok(it.fn); if (it.err || !tok || it.who !== M.who(M.Q.role(it.fn))) continue;
+      try { await M.rpc(it.fn, Object.assign({}, it.args, { p_token: tok })); M.Q.del(it.qid); sent++; }
+      catch (e) {
+        if (M.later(e)) { if (e.net || e.code === 'auth') break; continue; }
+        /* refused for good: a sheet stays listed with the reason, the teacher decides; a pupil's repeat is dropped */
+        if (it.fn.startsWith('t_')) M.Q.put(M.Q.all().map((x) => (x.qid === it.qid ? Object.assign({}, x, { err: e.code || e.message }) : x))); else M.Q.del(it.qid);
+      }
     }
-    M.Q.put(keep); return sent;
+    return sent;
   },
-  /* try now; keep in the queue if offline */
+  /* exercise results from before they carried their student: ask each student once, never guess */
+  async claim() {
+    const me = M.meId(), l = M.Q.all().filter((x) => x.who === '?' && !x.fn.startsWith('t_') && !(x.no || []).includes(me)); if (!me || !l.length) return;
+    const yes = await M.confirm(`Bu telefonda yuborilmagan ${l.length} ta mashq natijasi bor. Ular siznikimi?`, 'Ha, meniki', false, 'Yuborilmagan natija'), ids = l.map((x) => x.qid);
+    M.Q.put(M.Q.all().map((x) => (ids.includes(x.qid) ? Object.assign({}, x, yes ? { who: 's:' + me } : { no: (x.no || []).concat(me) }) : x))); if (yes) M.Q.flush();
+  },
+  /* try now; keep it when it can go through later */
   async send(fn, args, key) {
-    try { const tok = fn.startsWith('t_') ? M.tTok() : M.sTok(); return { ok: true, r: await M.rpc(fn, Object.assign({}, args, { p_token: tok })) }; }
-    catch (e) { if (e.net) { M.Q.add(fn, args, key); return { ok: false, queued: true }; } throw e; }
+    const who = M.who(M.Q.role(fn));   // asked first: a sign-in that ran out is forgotten right away
+    try { return { ok: true, r: await M.rpc(fn, Object.assign({}, args, { p_token: M.Q.tok(fn) })) }; }
+    catch (e) { if (M.later(e)) { M.Q.add(fn, args, key, who); return { ok: false, queued: true, net: !!e.net }; } throw e; }
   },
 };
+M.notSent = (out, where) => `${out.net ? 'Internet yo‘q' : 'Hozir yuborilmadi'} — natija ${where || ''}saqlandi, keyin yuboriladi.`;
+/* once per device: things stored before they carried an owner */
+(function () {
+  if (LS.get('dev') === '2') return;
+  const me = M.sTok() ? M.meId() : '', old = (p) => LS.keys(p).filter((k) => !/^\w+:([1-9]\d{4}|\?|t(:\d+)?):/.test(k)), move = (k, to) => { const v = LS.get(k); LS.del(k); if (to && v != null) LS.set(to, v); };
+  M.Q.put(M.Q.all().map((x) => Object.assign({ qid: M.uuid() }, x, { who: x.who || (x.fn.startsWith('t_') ? 't' : me ? 's:' + me : '?') })));
+  for (const p of ['mock:', 'mocklast:', 'open:']) for (const k of old(p)) move(k, me ? p + me + k.slice(p.length - 1) : null);
+  for (const k of old('mockpend:')) move(k, 'mockpend:?' + k.slice(8));   // a finished exam: its student is asked
+  for (const k of old('review:')) move(k, 'review:t' + k.slice(6));
+  LS.set('dev', '2');
+})();
 window.addEventListener('online', async () => { const n = await M.Q.flush(); if (n) M.toast(`${n} ta saqlanmagan natija yuborildi`, 'ok'); });
 
 /* ------------------------------------------------------------------ theme (follows the phone on first visit) */
@@ -353,18 +395,19 @@ M.route = async (same) => {
   if (r.guard === 'teacher') {
     if (!M.tTok()) { location.hash = '#/ustoz'; return; }
     if (!M.S.tme) {
-      try { M.S.tme = await M.rpc('whoami', { p_token: M.tTok() }); } catch (e) { if (e.net) return M.offline(); M.S.tme = null; }
+      try { M.S.tme = await M.rpc('whoami', { p_token: M.tTok() }); } catch (e) { if (M.later(e) && e.code !== 'auth') return M.offline(); M.S.tme = null; }
       if (!M.S.tme || M.S.tme.role !== 'teacher') { LS.del('t'); M.S.tme = null; location.hash = '#/ustoz'; return; }
     }
   }
   if (r.guard === 'student') {
     if (!M.sTok()) { location.hash = '#/kirish'; return; }
     if (!M.S.me) {
-      try { M.S.me = await M.rpc('whoami', { p_token: M.sTok() }); } catch (e) { if (e.net) { M.S.me = LS.json('me', null); if (!M.S.me) return M.offline(); } else M.S.me = null; }
+      try { M.S.me = await M.rpc('whoami', { p_token: M.sTok() }); } catch (e) { if (M.later(e) && e.code !== 'auth') { M.S.me = LS.json('me', null); if (!M.S.me) return M.offline(); } else M.S.me = null; }
       if (!M.S.me || M.S.me.role !== 'student') { LS.del('s'); M.S.me = null; location.hash = '#/kirish'; return; }
       LS.put('me', M.S.me);
       M.Q.flush();
     }
+    if (path === 's') setTimeout(() => { if (my === seq) M.Q.claim(); }, 500);
   }
   if (my !== seq) return;
   if (!same || path !== lastPath) window.scrollTo(0, 0);
@@ -382,7 +425,8 @@ M.route = async (same) => {
 };
 M.onAuthLost = (fn) => {
   const teacher = String(fn || '').startsWith('t_') || location.hash.startsWith('#/t');
-  if (teacher) { LS.del('t'); M.S.tme = null; } else { LS.del('s'); LS.del('me'); M.S.me = null; M.S.home = null; }
+  if (teacher) { LS.del('t'); M.S.tme = null; } else { LS.del('s'); LS.del('me'); M.S.me = null; }
+  M.forget();
   M.toast(M.MSG.auth, 'bad'); location.hash = teacher ? '#/ustoz' : '#/kirish';
 };
 window.addEventListener('hashchange', () => M.route());

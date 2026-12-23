@@ -126,7 +126,7 @@ const cardSVG = (s, o, u) => `<svg xmlns="http://www.w3.org/2000/svg" width="100
 function options() {
   const base = location.origin + location.pathname.replace(/index\.html$/, '');
   return { base, short: base.replace(/^https?:\/\//, '').replace(/\/$/, ''), brand: (M.S.info && M.S.info.brand) || 'DEMO-LAW',
-    teacher: (M.S.info && M.S.info.teacher) || (M.S.tme && M.S.tme.name) || '' };
+    teacher: (M.S.tme && M.S.tme.name) || (M.S.info && M.S.info.teacher) || '' };
 }
 const fontsReady = () => Promise.all(['600 20px Literata', '500 20px Golos', '600 20px Golos', '700 20px Golos', '800 20px Golos']
   .map((f) => (document.fonts && document.fonts.load ? document.fonts.load(f) : Promise.resolve()).catch(() => {})));

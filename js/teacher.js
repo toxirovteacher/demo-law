@@ -263,7 +263,7 @@ async function viewSettings() {
     e1, h('button', { class: 'btn block big', id: 'setSave', onclick: async (ev) => {
       e1.textContent = ''; M.busy(ev.currentTarget, true, '');
       try { await call('t_settings_save', { p_set: { brand: brand.value, teacher: name.value, about: about.value, phone: phone.value, tg: tg.value, addr: addr.value, guest_code: code.value, show_rank: rank.checked } });
-        S.info = null; M.toast('Saqlandi', 'ok'); M.route(true); }
+        S.info = null; S.tme = null; M.toast('Saqlandi', 'ok'); M.route(true); }
       catch (e) { e1.textContent = M.msgOf(e); M.busy(ev.currentTarget, false, 'Saqlash'); } } }, 'Saqlash'),
     h('div', { class: 'card', style: 'margin-top:14px' }, h('h2', null, 'Parolni almashtirish'), h('label', { class: 'field' }, h('span', null, 'Hozirgi parol'), old.el), h('label', { class: 'field' }, h('span', null, 'Yangi parol (kamida 6 belgi)'), nw.el), e2,
       h('button', { class: 'btn ghost block', onclick: async () => {

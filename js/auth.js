@@ -4,7 +4,7 @@
 const { h, fill, icon, rpc, S, LS } = M;
 
 function signedIn(r) {
-  LS.set('s', r.token); M.S.me = { role: 'student', id: r.id, name: r.name, group: r.group, kind: r.kind }; LS.put('me', M.S.me); M.S.home = null;
+  M.forget(); LS.set('s', r.token); M.S.me = { role: 'student', id: r.id, name: r.name, group: r.group, kind: r.kind }; LS.put('me', M.S.me); M.Q.flush();
   M.snd('done'); M.vib(30); location.hash = '#/s';
 }
 
@@ -14,7 +14,7 @@ async function viewStudentLogin(qrId) {
     if (!qrId || (me && me.id === qrId)) { location.hash = '#/s'; return; }
     /* a login card was scanned on a phone where someone else is signed in */
     if (!(await M.confirm(`Bu telefonda ${me && me.name ? me.name : 'boshqa o‘quvchi'} kirgan. Chiqib, ${qrId} ID bilan kirasizmi?`, 'Ha, almashtirish', false, 'Boshqa ID'))) { location.hash = '#/s'; return; }
-    const t = M.sTok(); if (me && me.id) { LS.del('xato:' + me.id); LS.del('mockar:' + me.id); } LS.del('s'); LS.del('me'); M.S.me = null; M.S.home = null; rpc('logout', { p_token: t }).catch(() => {});
+    const t = M.sTok(); if (me && me.id) { LS.del('xato:' + me.id); LS.del('mockar:' + me.id); } LS.del('s'); LS.del('me'); M.S.me = null; M.forget(); rpc('logout', { p_token: t }).catch(() => {});
   }
   const info = S.info || {};
   const main = M.page({ title: 'Kirish', back: '#/oquvchilar', cls: 'narrow' });
@@ -108,7 +108,7 @@ async function viewStudentLogin(qrId) {
       M.busy(go, true, '');
       try {
         const r = await rpc('s_guest', { p_name: nm.value, p_phone: ph.value, p_code: cd.value });
-        if (r.ok) { LS.set('s', r.token); M.S.me = { role: 'student', id: r.id, name: r.name, group: '', kind: 'guest' }; LS.put('me', M.S.me); M.snd('done'); M.toast(`Mehmon ID: ${r.id} — 3 kun amal qiladi`, 'ok'); location.hash = '#/s'; return; }
+        if (r.ok) { M.forget(); LS.set('s', r.token); M.S.me = { role: 'student', id: r.id, name: r.name, group: '', kind: 'guest' }; LS.put('me', M.S.me); M.snd('done'); M.toast(`Mehmon ID: ${r.id} — 3 kun amal qiladi`, 'ok'); location.hash = '#/s'; return; }
         err.textContent = M.msgOf(r.err); M.snd('no'); M.vib(60);
       } catch (e2) { err.textContent = M.msgOf(e2); }
       M.busy(go, false, 'Mehmon sifatida kirish');
@@ -124,7 +124,7 @@ async function viewTeacherLogin() {
   const info = S.info || {};
   const main = M.page({ title: 'Ustoz kabineti', back: '#/ustozlar', cls: 'narrow' });
   const err = h('div', { class: 'err', role: 'alert' });
-  const done = (r) => { LS.set('t', r.token); M.S.tme = { role: 'teacher', name: r.name }; M.snd('done'); location.hash = '#/t'; };
+  const done = (r) => { M.forget(); LS.set('t', r.token); M.S.tme = { role: 'teacher', name: r.name, no: r.no, code: r.code, owner: r.owner }; M.Q.flush(); M.snd('done'); location.hash = '#/t'; };
   if (info.setup) {
     const code = h('input', { class: 'inp', id: 'suCode', autocapitalize: 'characters', autocomplete: 'one-time-code', placeholder: 'Bir martalik kod' });
     const pw = M.pwField({ id: 'suPw', autocomplete: 'new-password', placeholder: 'kamida 6 belgi' });
@@ -153,8 +153,8 @@ async function viewTeacherLogin() {
   setTimeout(() => pw.inp.focus(), 60);
 }
 
-M.logoutStudent = async () => { const t = M.sTok(), id = (M.S.me && M.S.me.id) || (LS.json('me', null) || {}).id; if (id) { LS.del('xato:' + id); LS.del('mockar:' + id); } LS.del('s'); LS.del('me'); M.S.me = null; M.S.home = null; try { await rpc('logout', { p_token: t }); } catch (e) {} location.hash = '#/'; };
-M.logoutTeacher = async () => { const t = M.tTok(); LS.del('t'); M.S.tme = null; try { await rpc('logout', { p_token: t }); } catch (e) {} location.hash = '#/'; };
+M.logoutStudent = async () => { const t = M.sTok(), id = (M.S.me && M.S.me.id) || (LS.json('me', null) || {}).id; if (id) { LS.del('xato:' + id); LS.del('mockar:' + id); } LS.del('s'); LS.del('me'); M.S.me = null; M.forget(); try { await rpc('logout', { p_token: t }); } catch (e) {} location.hash = '#/'; };
+M.logoutTeacher = async () => { const t = M.tTok(); LS.del('t'); M.S.tme = null; M.forget(); try { await rpc('logout', { p_token: t }); } catch (e) {} location.hash = '#/'; };
 M.on(/^kirish$/, viewStudentLogin);
 M.on(/^kirish\/([1-9]\d{4})$/, viewStudentLogin);   // from the QR code on a login card
 M.on(/^ustoz$/, viewTeacherLogin);

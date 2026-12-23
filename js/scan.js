@@ -105,9 +105,10 @@ async function viewScan() {
   if (!S.tests.length) { main.append(h('div', { class: 'card empty' }, icon('doc'), h('h3', null, 'Avval test qo‘shing'), h('p', null, 'Tekshirish uchun javoblar kaliti kerak.'), h('a', { class: 'btn', href: '#/t/testlar' }, 'Testlar'))); return; }
   let test = curTest();
   const qBox = h('div');
-  const pending = () => M.Q.all().filter((x) => x.fn === 't_result_save');
-  const showQueue = () => { const n = pending().length; fill(qBox, n ? h('div', { class: 'queue' }, h('span', { class: 'grow' }, `${n} ta natija internet yo‘qligi sababli hali yuborilmagan.`),
-    h('button', { class: 'btn sm', onclick: async () => { const k = await M.Q.flush(); S.results = {}; M.toast(k ? `${k} ta yuborildi` : 'Hali internet yo‘q', k ? 'ok' : 'bad'); showQueue(); updCount(); } }, 'Yuborish')) : null); };
+  const waiting = () => M.Q.mine('t_result_save');
+  const bad = (x) => h('div', { class: 'queue' }, h('span', { class: 'grow' }, h('b', null, `ID ${x.args.p_student}`), ` varaqasi saqlanmadi: ${M.msgOf(x.err)}`), h('button', { class: 'link', onclick: async () => { if (await M.confirm(`ID ${x.args.p_student} varaqasining natijasi bu qurilmadan o‘chirilsinmi?`, 'O‘chirish', true)) { M.Q.del(x.qid); showQueue(); } } }, 'O‘chirish'));
+  const showQueue = () => { const l = waiting(), n = l.filter((x) => !x.err).length; fill(qBox, l.filter((x) => x.err).map(bad), n ? h('div', { class: 'queue' }, h('span', { class: 'grow' }, `${n} ta natija hali yuborilmagan. Ular shu qurilmada saqlanib turibdi.`),
+    h('button', { class: 'btn sm', onclick: async () => { const k = await M.Q.flush(); S.results = {}; M.toast(k ? `${k} ta yuborildi` : 'Hozircha yuborilmadi. Birozdan so‘ng yana urinib ko‘ring.', k ? 'ok' : 'bad'); showQueue(); updCount(); } }, 'Yuborish')) : null); };
   const count = h('span', { class: 'badge' });
   const updCount = async () => { try { const r = await loadResults(test.id); count.textContent = `Tekshirilgan: ${r.length}`; } catch (e) { count.textContent = ''; } };
   const sel = h('select', { class: 'inp', id: 'testSel', onchange: () => { LS.set('test', sel.value); test = curTest(); updCount(); } }, S.tests.map((t) => h('option', { value: t.id, selected: t.id === test.id }, `${t.title} (${M.fmtDate(t.date)})`)));
@@ -202,7 +203,7 @@ function review(res, test, done) {
     M.busy(save, true, '');
     try {
       const out = await M.Q.send('t_result_save', payload, `${test.id}:${student.id}`);
-      if (out.queued) { M.toast('Internet yo‘q — natija telefonda saqlandi, keyin yuboriladi.', 'bad'); m.saved = true; m.close(); return; }
+      if (out.queued) { M.toast(M.notSent(out, 'telefonda '), 'bad'); m.saved = true; m.close(); return; }
       const r = out.r, list = S.results[test.id];
       if (list) { const row = { id: student.id, name: student.name, group: student.group, answers: payload.p_answers, open: payload.p_open, mcq: r.mcq, open_ok: r.open_ok, total: r.total, a1: r.a1, a2: r.a2, a3: r.a3 };
         const i = list.findIndex((x) => x.id === student.id); if (i >= 0) list[i] = row; else list.push(row); list.sort((a, b) => b.total - a.total || b.mcq - a.mcq); }

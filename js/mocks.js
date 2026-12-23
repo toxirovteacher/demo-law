@@ -9,7 +9,7 @@ const isMock = (m) => m.area === 0 && m.steps.length === 1 && m.steps[0].k === '
 const drillCode = (m) => { const x = m.steps.length ? /^mavzu-(\d)-(\d)$/.exec(m.steps[0].m) : null; return x ? `${x[1]}.${x[2]}` : null; };
 const pct = (a, b) => (b ? Math.round(a / b * 100) : 0);
 const tone = (pc) => (pc >= 80 ? 'g' : pc >= 50 ? 'y' : 'r');
-const meId = () => (S.me && S.me.id) || (LS.json('me', null) || {}).id || '';
+const meId = () => M.meId();
 
 /* ------------------------------------------------------------ the student's results per mock */
 const bk = (id) => 'mockbest:' + id;
@@ -36,7 +36,7 @@ M.mockStats = (d, p) => {
   ((p && p.attempts) || []).filter((a) => a.kind === 'mock').forEach((a) => M.mockSeen(d.me, a.material, a.score, a.total, a.at));
   const best = LS.json(bk(d.me.id), {});
   return M.mockMaps(d).map((m, i) => { const s = m.steps[0], r = best[s.m], x = /(\d{1,3})\s*$/.exec(m.title);
-    return { map: m, mat: s.m, n: x ? +x[1] : i + 1, best: r ? r.b : null, last: r ? r.l : null, first: r && r.fa ? r.f : null, fa: r ? r.fa || 0 : 0, total: r ? r.t : 45, at: r ? r.at : 0, run: !!LS.json(`mock:${s.m}:${s.x}`, null), done: !!r || m.done.length > 0 };
+    return { map: m, mat: s.m, n: x ? +x[1] : i + 1, best: r ? r.b : null, last: r ? r.l : null, first: r && r.fa ? r.f : null, fa: r ? r.fa || 0 : 0, total: r ? r.t : 45, at: r ? r.at : 0, run: !!LS.json(M.exKey('mock', s.m, s.x), null), done: !!r || m.done.length > 0 };
   }).sort((a, b) => a.n - b.n);
 };
 const nextMock = (st) => st.find((x) => x.run) || st.find((x) => !x.done) || null;

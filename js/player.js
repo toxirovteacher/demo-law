@@ -166,7 +166,7 @@ function renderLesson(root, sec, ctx) {
   root.append(body);
   HL.attach(body, hlKey(ctx, sec), '.intro, .ah .at, .law, .art p:not(.gap)');
   if (ctx.mode !== 'student') return;
-  const key = `open:${ctx.map.id}:${ctx.step}`;
+  const key = M.exKey('open', ctx.map.id, ctx.step);
   let t0 = +(LS.get(key) || 0); if (!t0) { t0 = Date.now(); LS.set(key, String(t0)); }
   const btn = h('button', { class: 'btn grow big', id: 'lessonDone' }, 'Bajardim');
   const tm = h('span', { class: 'tm' });
@@ -213,7 +213,7 @@ function renderCards(root, sec, ctx) {
       sent = true;
       const att = { id: M.uuid(), kind: 'cards', material: ctx.mat.id, section: sec.id, map: ctx.map.id, step: ctx.step, score: known, total: cards.length, secs: Math.round((Date.now() - t0) / 1000), answers: [] };
       const r = await M.Q.send('s_attempt', { p_att: att }, att.id).catch((e) => { M.toast(M.msgOf(e), 'bad'); return null; });
-      if (r && r.queued) M.toast('Internet yo‘q — natija saqlandi, keyin yuboriladi');
+      if (r && r.queued) M.toast(M.notSent(r));
     }
     const pct = Math.round(known / cards.length * 100);
     M.snd(pct >= 70 ? 'done' : 'open');
@@ -270,7 +270,7 @@ function renderExercise(root, sec, ctx) {
       if (M.xato) sec.questions.forEach((q, i) => M.xato.note({ k: `${ctx.mat.id}:${sec.id}:${i}`, att: att.id, mt: ctx.mat.title, st: sec.title, area: ctx.mat.area,
         q: Object.assign(M.qkeep(q, sec, i + 1), { t: q.t, a: q.a, accept: q.accept }), given: givenText(q, ans[i]), right: rightText(q), why: q.why, src: q.src, ref: q.ref }, res[i]));
       const r = await M.Q.send('s_attempt', { p_att: att }, att.id).catch((e) => { M.toast(M.msgOf(e), 'bad'); return null; });
-      if (r && r.queued) M.toast('Internet yo‘q — natija saqlandi, keyin yuboriladi');
+      if (r && r.queued) M.toast(M.notSent(r));
     }
     const items = M.withCases(sec, sec.questions.map((_, i) => i + 1), (n) => { const i = n - 1, q = sec.questions[i]; return h('div', { class: 'qcard ' + (res[i] ? 'ok' : 'no') }, M.qbody(q, { n, sec, hl: 'q' + n }),
       h('div', { class: 'why' }, givenText(q, ans[i]) ? h('div', { style: res[i] ? 'color:var(--ok);font-weight:650' : 'color:var(--red);font-weight:650' }, (res[i] ? '✓ ' : '✗ ') + givenText(q, ans[i])) : h('div', { class: 'muted' }, '— javob berilmagan'),
@@ -288,15 +288,21 @@ function renderExercise(root, sec, ctx) {
 
 /* ------------------------------------------------------------ mock exam */
 function renderMock(root, sec, ctx) {
-  const key = `mock:${ctx.mat.id}:${sec.id}`;
-  const pend = `mockpend:${ctx.mat.id}:${sec.id}`, lastKey = `mocklast:${ctx.mat.id}:${sec.id}`;
+  const key = M.exKey('mock', ctx.mat.id, sec.id), pend = M.exKey('mockpend', ctx.mat.id, sec.id), lastKey = M.exKey('mocklast', ctx.mat.id, sec.id), lost = `mockpend:?:${ctx.mat.id}:${sec.id}`;
   const total = sec.questions.length, secsAll = (sec.minutes || 90) * 60;
   const pending = LS.json(pend, null);
   if (ctx.mode !== 'student') return previewMock(root, sec, ctx);
   if (pending) return submit(pending, true);
+  const found = LS.json(lost, null); if (found && !(found.no || []).includes(M.meId())) return whose(found);
   const st = LS.json(key, null);
   rules(st);
 
+  /* a finished exam from before exams carried their student: ask, never guess */
+  function whose(p) {
+    fill(root, h('div', { class: 'card center', style: 'padding:30px 18px' }, icon('info', 'l'), h('h2', null, 'Bu telefonda yuborilmagan imtihon bor'), h('p', { class: 'muted' }, `${sec.title}. U siznikimi?`),
+      h('div', { class: 'stack' }, h('button', { class: 'btn block', id: 'pendYes', onclick: () => { delete p.no; LS.put(pend, p); LS.del(lost); submit(p, true); } }, 'Ha, meniki. Yuborish'),
+        h('button', { class: 'btn ghost block', id: 'pendNo', onclick: () => { p.no = (p.no || []).concat(M.meId()); LS.put(lost, p); rules(LS.json(key, null)); } }, 'Yo‘q, meniki emas'))));
+  }
   function rules(st0) {
     fill(root, h('div', { class: 'card' }, h('div', { class: 'row', style: 'gap:14px;align-items:flex-start' }, h('div', { class: 'sheet-step', style: 'margin:0' }, h('div', { class: 'kind' }, icon('clock'))),
         h('div', { class: 'grow' }, h('h2', { style: 'margin:0 0 4px' }, sec.title), h('div', { class: 'muted' }, `${total} topshiriq · ${sec.minutes} daqiqa`))),
@@ -380,8 +386,9 @@ function renderMock(root, sec, ctx) {
       if (M.mockSeen && r && r.total) M.mockSeen(ctx.who, ctx.mat.id, r.score, r.total, r.at);
       result(r, p.id);
     } catch (e) {
-      if (e.net) {
-        fill(root, h('div', { class: 'card center', style: 'padding:30px 18px' }, icon('info', 'l'), h('h2', null, 'Ish saqlandi'), h('p', { class: 'muted' }, 'Internet yo‘q. Javoblaringiz telefonda saqlandi — internet qaytgach, shu sahifani oching yoki «Qayta yuborish»ni bosing.'),
+      if (e.code === 'auth') return;   // the exam waits; it goes out after the next sign-in
+      if (M.later(e)) {
+        fill(root, h('div', { class: 'card center', style: 'padding:30px 18px' }, icon('info', 'l'), h('h2', null, 'Ish saqlandi'), h('p', { class: 'muted' }, e.net ? 'Internet yo‘q. Javoblaringiz telefonda saqlandi — internet qaytgach, shu sahifani oching yoki «Qayta yuborish»ni bosing.' : 'Server hozir javob bermadi. Javoblaringiz telefonda saqlandi — birozdan so‘ng «Qayta yuborish»ni bosing.'),
           h('button', { class: 'btn', onclick: () => submit(p, true) }, icon('refresh', 's'), 'Qayta yuborish')));
         return;
       }
@@ -389,7 +396,8 @@ function renderMock(root, sec, ctx) {
     }
     void resumed;
   }
-  const topicsOf = (r) => { const ok = {}; (r.review || []).forEach((x) => { ok[x.n] = x.ok; }); return M.byTopic(sec.questions, (i) => ok[i + 1]); };
+  /* a function, not a const: a saved exam is handed in before this line would run */
+  function topicsOf(r) { const ok = {}; (r.review || []).forEach((x) => { ok[x.n] = x.ok; }); return M.byTopic(sec.questions, (i) => ok[i + 1]); }
   function result(r, attId) {
     const pct = Math.round(r.score / r.total * 100), topics = topicsOf(r);
     M.snd(pct >= 60 ? 'cert' : 'done'); if (pct >= 60) M.confetti();
@@ -464,7 +472,7 @@ async function viewStep(mapId, stepStr) {
       M.busy(btn, true, '');
       try {
         const r = await rpc('s_mark', { p_token: tok(), p_map: m.id, p_step: step, p_done: true, p_info: info });
-        S.home = null; LS.del(`open:${m.id}:${step}`); M.celebrate(r.gain, r.finished);
+        S.home = null; LS.del(M.exKey('open', m.id, step)); M.celebrate(r.gain, r.finished);
         const from = location.hash;   // don't pull the student back if they already went elsewhere
         setTimeout(() => { if (location.hash === from) location.hash = !r.finished ? `#/s/map/${m.id}` : M.isMock(m) && M.hasHub(d) ? '#/s/mocklar' : `#/s/sert/${m.id}`; }, r.gain ? 1300 : 200);
       } catch (e) {
