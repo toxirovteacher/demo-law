@@ -76,7 +76,7 @@ function row(l, ids) {
     soon.map(([d, a]) => h('p', { class: 'soon' }, `${longDay(d)}dan o‘zgaradi: ${arts(a)}`)));
 }
 async function viewLaws() {
-  const inApp = !!M.sTok(), main = M.page({ title: 'Imtihon qonunlari', back: inApp ? '#/s' : '#/qollanma', tabs: inApp ? 'student' : undefined, cls: 'lawpage' });
+  const inApp = !!M.sTok(), main = M.page({ title: 'Imtihon uchun qonunlar', back: inApp ? '#/s' : '#/qollanma', tabs: inApp ? 'student' : undefined, cls: 'lawpage' });
   document.title = 'Huquqshunoslik imtihoni qonunlari';
   let ids = new Set(); if (M.lawBook()) { M.loading(main); ids = await M.lawIds().catch((e) => { if (e.code === 'auth') throw e; return ids; }); }   // signed in and the texts are there: laws open in the app
   const book = ids.size > 0, what = book ? 'Qonun nomi, so‘z yoki modda' : 'Qonunni izlash', hits = h('div', { id: 'lawHits' });
@@ -103,10 +103,10 @@ const dayNo = (d) => Math.floor(Date.parse(d + 'T00:00:00Z') / 864e5), today = (
 const short = (d) => { const [, m, x] = d.split('-').map(Number); return `${x}-${MON[m - 1]}`; };
 M.examNext = () => {
   const t = today(), [r0, r1] = EXAM.reg.map(dayNo), [e0, e1] = EXAM.test.map(dayNo); if (t > e1) return null;
-  const say = t < r0 ? `Ro‘yxatdan o‘tishgacha ${r0 - t} kun` : t <= r1 ? `Ro‘yxatdan o‘tish davom etmoqda: ${short(EXAM.reg[1])}gacha` : t < e0 ? `Imtihongacha ${e0 - t} kun` : 'Imtihonlar davom etmoqda';
-  return { say, reg: `${+EXAM.reg[0].slice(8)}–${short(EXAM.reg[1])}`, pay: short(EXAM.pay), test: `${short(EXAM.test[0])} — ${short(EXAM.test[1])}`, year: EXAM.test[0].slice(0, 4), src: EXAM.src, checked: CHECKED };
+  const say = t < r0 ? `Ro‘yxatdan o‘tish boshlanishiga ${r0 - t} kun qoldi` : t <= r1 ? `Ro‘yxatdan o‘tish davom etmoqda: ${short(EXAM.reg[1])}gacha` : t < e0 ? `Imtihongacha ${e0 - t} kun qoldi` : 'Imtihonlar davom etmoqda';
+  return { say, reg: `${+EXAM.reg[0].slice(8)}–${short(EXAM.reg[1])}`, pay: short(EXAM.pay), test: `${short(EXAM.test[0])} – ${short(EXAM.test[1])}`, year: EXAM.test[0].slice(0, 4), src: EXAM.src, checked: CHECKED };
 };
 M.examCard = () => { const e = M.examNext(); return !e ? null : h('section', { class: 'examc', id: 'sana' }, h('h2', null, 'Keyingi imtihon'), h('p', { class: 'say' }, e.say),
-  h('dl', null, [['Ro‘yxatdan o‘tish', `${e.year}-yil ${e.reg}`], ['To‘lov', `${e.pay}gacha`], ['Imtihon kunlari', e.test], ['Shakli', 'qog‘ozda']].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))),
-  h('p', { class: 'small muted' }, 'Manba: ', h('a', { href: e.src, target: '_blank', rel: 'noopener' }, 'Bilim va malakalarni baholash agentligi'), `, ${e.checked} holatiga. Sanalar o‘zgarishi mumkin.`)); };
+  h('dl', null, [['Ro‘yxatdan o‘tish', `${e.year}-yil ${e.reg}`], ['To‘lov', `${e.pay}gacha`], ['Imtihon kunlari', e.test], ['Shakli', 'Qog‘ozda']].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b.split(' ').flatMap((w, i) => [i ? ' ' : '', h('span', { class: 'nowrap' }, w)]))))),
+  h('p', { class: 'small muted' }, 'Manba: ', h('a', { href: e.src, target: '_blank', rel: 'noopener' }, 'Bilim va malakalarni baholash agentligi'), `, ${e.checked} holatiga ko‘ra. Sanalar o‘zgarishi mumkin.`)); };
 })();

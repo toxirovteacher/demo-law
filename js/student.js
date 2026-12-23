@@ -180,7 +180,7 @@ const tilesCard = (p) => h('section', { class: 'dsk' }, h('div', { class: 'dsk-h
   h('div', { class: 'dsk-g' }, [1, 2, 3, 0].map((a) => areaTile(a, p))));
 
 /* one line: the laws, with the next exam's date while there is one */
-const lawLine = () => { const e = M.examNext(); return h('a', { class: 'card row nw dpaper', href: '#/qonunlar', onclick: () => M.snd('open') }, icon('scale'), h('div', { class: 'grow' }, h('b', null, 'Imtihon qonunlari'), h('div', { class: 'small muted' }, e ? `Keyingi imtihon: ${e.test}. ${e.say}.` : '40 ta hujjat, lex.uz havolalari va o‘zgargan moddalar')), icon('next')); };
+const lawLine = () => { const e = M.examNext(); return h('a', { class: 'card row nw dpaper', href: '#/qonunlar', onclick: () => M.snd('open') }, icon('scale'), h('div', { class: 'grow' }, h('b', null, 'Imtihon uchun qonunlar'), h('div', { class: 'small muted' }, e ? `Keyingi imtihon: ${e.test}. ${e.say}.` : '40 ta hujjat, lex.uz havolalari va o‘zgargan moddalar')), icon('next')); };
 async function viewHome() {
   const main = M.page({ title: S.info.brand || 'DEMO-LAW', sub: 'Huquqshunoslik', tabs: 'student' });
   M.loading(main);

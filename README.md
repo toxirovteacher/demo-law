@@ -7,7 +7,7 @@ printed answer sheets.
 
 - **Static site** (this repo, served by GitHub Pages) + **Supabase** (Postgres) backend.
 - `index.html`, `js/`, `css/`, `img/`: the app (Uzbek UI).
-  - `js/landing.js`: landing page, 1-minute quiz, study guide.
+  - `js/landing.js`: the front pages (first page, for teachers, for students), 1-minute quiz, study guide.
   - `js/auth.js`: student, guest and teacher sign-in.
   - `js/student.js`, `js/player.js`: student cabinet, maps, lessons, cards, exercises, mock exams, profile, certificate.
   - `js/teacher.js`, `js/scan.js`: teacher panel, paper tests and the sheet scanner.

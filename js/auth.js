@@ -17,7 +17,7 @@ async function viewStudentLogin(qrId) {
     const t = M.sTok(); if (me && me.id) { LS.del('xato:' + me.id); LS.del('mockar:' + me.id); } LS.del('s'); LS.del('me'); M.S.me = null; M.S.home = null; rpc('logout', { p_token: t }).catch(() => {});
   }
   const info = S.info || {};
-  const main = M.page({ title: 'Kirish', back: '#/', cls: 'narrow' });
+  const main = M.page({ title: 'Kirish', back: '#/oquvchilar', cls: 'narrow' });
   const box = h('div');
   const seg = h('div', { class: 'seg', role: 'tablist' });
   const tabs = [['stu', 'O‘quvchi'], info.guests ? ['guest', 'Mehmon'] : null].filter(Boolean);
@@ -122,7 +122,7 @@ async function viewTeacherLogin() {
   if (M.tTok()) { location.hash = '#/t'; return; }
   try { S.info = await rpc('app_info'); } catch (e) {}
   const info = S.info || {};
-  const main = M.page({ title: 'Ustoz kabineti', back: '#/', cls: 'narrow' });
+  const main = M.page({ title: 'Ustoz kabineti', back: '#/ustozlar', cls: 'narrow' });
   const err = h('div', { class: 'err', role: 'alert' });
   const done = (r) => { LS.set('t', r.token); M.S.tme = { role: 'teacher', name: r.name }; M.snd('done'); location.hash = '#/t'; };
   if (info.setup) {
