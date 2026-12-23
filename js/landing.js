@@ -2,10 +2,9 @@
 (function () {
 'use strict';
 const { h, fill, icon, rpc, S, LS } = M;
-const LAWS = ["O‘zbekiston Respublikasi Konstitutsiyasi", "“O‘zbekiston Respublikasining Davlat bayrog‘i to‘g‘risida”gi qonun", "“O‘zbekiston Respublikasining Davlat gerbi to‘g‘risida”gi qonun", "“O‘zbekiston Respublikasining Davlat madhiyasi to‘g‘risida”gi qonun", "“Vijdon erkinligi va diniy tashkilotlar to‘g‘risida”gi qonun", "“Siyosiy partiyalar to‘g‘risida”gi qonun", "“O‘zbekiston Respublikasi Vazirlar Mahkamasi to‘g‘risida”gi qonun", "“Advokatura to‘g‘risida”gi qonun", "O‘zbekiston Respublikasining Budjet kodeksi", "O‘zbekiston Respublikasining Fuqarolik kodeksi", "“O‘zbekiston Respublikasining Fuqaroligi to‘g‘risida”gi qonun", "“Iste’molchilarning huquqlarini himoya qilish to‘g‘risida”gi qonun", "O‘zbekiston Respublikasining Jinoyat kodeksi", "O‘zbekiston Respublikasining Jinoyat-protsessual kodeksi", "O‘zbekiston Respublikasining Ma’muriy javobgarlik to‘g‘risidagi kodeksi", "O‘zbekiston Respublikasining Mehnat kodeksi", "Inson huquqlari bo‘yicha O‘zbekiston Respublikasi Milliy markazi to‘g‘risida NIZOM", "“Mualliflik huquqi va turdosh huquqlar to‘g‘risida”gi qonun", "“Normativ-huquqiy hujjatlar to‘g‘risida”gi qonun", "“Notariat to‘g‘risida”gi qonun", "O‘zbekiston Respublikasining Oila kodeksi", "“Oliy Majlisning inson huquqlari bo‘yicha vakili (Ombudsman) to‘g‘risida”gi qonun", "“Prokuratura to‘g‘risida”gi qonun", "“O‘zbekiston Respublikasining referendumi to‘g‘risida”gi qonun", "O‘zbekiston Respublikasining Saylov kodeksi", "O‘zbekiston Respublikasining Soliq kodeksi", "“Sudlar to‘g‘risida”gi qonun", "O‘zbekiston Respublikasi Adliya vazirligi to‘g‘risida NIZOM", "“O‘zbekiston Respublikasining Xalqaro shartnomalari to‘g‘risida”gi qonun", "“Tabiatni muhofaza qilishi to‘g‘risida”gi qonun", "“Jamiyatda huquqiy ong va huquqiy madaniyatni yuksaltirish tizimini tubdan takomillashtirish to‘g‘risida”gi Prezident farmoni", "“Jismoniy va yuridik shaxslarning murojaatlari to‘g‘risida”gi qonun", "“O‘zbekiston Respublikasida jamoat birlashmalari to‘g‘risida”gi qonun", "“Fuqarolarning o‘zini o‘zi boshqarish organlari to‘g‘risida”gi qonun", "“Mahalliy davlat hokimiyati to‘g‘risida”gi qonun"];
 
 const brand = () => (S.info && S.info.brand) || 'DEMO-LAW';
-const tgUrl = (u) => 'https://t.me/' + u;
+const tgUrl = M.tgUrl;
 const telUrl = (p) => 'tel:' + String(p).replace(/[^\d+]/g, '');
 const signUp = () => { const i = S.info || {}; return i.tg ? tgUrl(i.tg) : i.phone ? telUrl(i.phone) : null; };
 
@@ -99,12 +98,12 @@ async function viewLanding() {
     h('p', { class: 'lead' }, 'Ustozingiz bergan 5 xonali ID bilan kiring. Birinchi kirishda o‘zingiz uchun parol yaratasiz.'), strip, dots));
 
   /* what is available now: the published mocks and the free guide; study topics join once the teacher publishes them */
-  const mockCard = (m) => h('article', { class: 'mat mock' }, h('h3', null, m.title), m.note ? h('p', null, m.note) : null,
+  const mocks = mats.filter((m) => !m.area), card = (t, note) => h('article', { class: 'mat mock' }, h('h3', null, t), note ? h('p', null, note) : null,
     h('a', { class: 'btn white', href: '#/kirish' }, 'Platformaga kirish', icon('next', 's')));
-  const areas = [1, 2, 3].map((a) => [a, mats.filter((m) => m.area === a)]).filter(([, l]) => l.length);
+  const areas = [1, 2, 3].map((a) => [a, mats.filter((m) => m.area === a && !/^\d\.\d /.test(m.title))]).filter(([, l]) => l.length);   // topic drills stay out
   lp.append(h('section', { class: 'lp-sec', id: 'materiallar' }, h('h2', null, 'Materiallar'),
-    h('div', { class: 'mats' }, mats.filter((m) => !m.area).map(mockCard),
-      h('article', { class: 'mat free' }, h('h3', null, 'Bepul qo‘llanma'), h('p', null, 'Imtihon formati, javoblar varaqasi va 35 ta qonun.'),
+    h('div', { class: 'mats' }, mocks.length > 3 ? card(`${mocks.length} ta mock imtihon`, '45 topshiriq, 90 daqiqa. Natija va xatolar darhol ko‘rinadi.') : mocks.map((m) => card(m.title, m.note)),
+      h('article', { class: 'mat free' }, h('h3', null, 'Bepul qo‘llanma'), h('p', null, 'Imtihon sanalari, formati va 40 ta qonun ro‘yxati.'),
         h('a', { class: 'btn ghost', href: '#/qollanma' }, 'Qo‘llanmani ochish', icon('next', 's')))),
     areas.length ? h('div', { class: 'topics' }, areas.map(([a, l]) => h('div', null, h('h3', null, M.AREA[a]), h('ul', null, l.map((m) => h('li', null, m.title)))))) : null));
 
@@ -174,7 +173,7 @@ async function viewGuide() {
   const root = document.getElementById('app'); root.replaceChildren();
   document.title = `Bepul qo‘llanma — ${brand()}`;
   const lp = h('div', { class: 'lp' }); root.append(lp);
-  lp.append(topbar([['#/', 'Bosh sahifa'], ['#format', 'Format'], ['#varaq', 'Javoblar varaqasi'], ['#qonunlar', '35 ta qonun']]));
+  lp.append(topbar([['#/', 'Bosh sahifa'], ['#format', 'Format'], ['#darajalar', 'Darajalar'], ['#varaq', 'Javoblar varaqasi'], ['#/qonunlar', 'Qonunlar']]));
   const share = async () => {
     const url = location.origin + location.pathname + '#/qollanma', title = 'Huquqshunoslik imtihoni: bepul qo‘llanma';
     if (navigator.share) { try { await navigator.share({ title, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
@@ -183,14 +182,20 @@ async function viewGuide() {
   const su = signUp();
   lp.append(h('section', { class: 'lp-sec guide' },
     h('h1', null, 'Huquqshunoslik imtihoni: bepul qo‘llanma'),
-    h('p', { class: 'lead', style: 'color:var(--ink2);font-size:18px' }, 'Imtihon tuzilishi, javoblar varaqasini to‘g‘ri to‘ldirish va imtihon dasturidagi qonunchilik hujjatlari ro‘yxati.'),
+    h('p', { class: 'lead', style: 'color:var(--ink2);font-size:18px' }, 'Imtihon sanalari va tuzilishi, sertifikat darajalari, javoblar varaqasi va dasturdagi qonunlar.'),
     h('div', { class: 'row' }, h('button', { class: 'btn', onclick: share }, icon('share', 's'), 'Ulashish'), h('a', { class: 'btn ghost', href: '#/kirish' }, 'Platformaga kirish')),
+    M.examCard(),
     h('h2', { id: 'format', style: 'margin-top:40px' }, 'Format'),
-    h('p', null, 'Platformadagi mock imtihonlar rasmiy formatda o‘tadi:'),
-    h('div', { class: 'factgrid' }, [['45', 'topshiriq'], ['90', 'daqiqa'], ['1–35', 'test: A, B, C yoki D'], ['36–45', 'ochiq javob: son yoki so‘z']].map(([b, s]) => h('div', null, h('b', null, b), h('span', { class: 'muted' }, s)))),
+    h('div', { class: 'factgrid' }, [['45', 'topshiriq'], ['90', 'daqiqa'], ['1–35', 'test: A, B, C yoki D'], ['36–45', 'yozma javob: son yoki so‘z']].map(([b, s]) => h('div', null, h('b', null, b), h('span', { class: 'muted' }, s)))),
+    h('p', null, '33–35-topshiriqlar bitta vaziyat asosida tuziladi. Javoblarni varaqaga ko‘chirish ham 90 daqiqa ichiga kiradi, shuning uchun oxirgi 10–15 daqiqani varaqaga qoldiring.'),
     h('p', null, 'Topshiriqlar uchta yo‘nalishdan olinadi:'),
     h('ol', null, [1, 2, 3].map((a) => h('li', null, h('b', null, M.AREA[a]), ' — ', AREA_TEXT[a]))),
+    h('h2', { id: 'darajalar', style: 'margin-top:40px' }, 'Sertifikat darajalari'),
+    h('table', { class: 'lvls' }, h('tbody', null, [['A+', '70 dan yuqori'], ['A', '65–69,9'], ['B+', '60–64,9'], ['B', '55–59,9'], ['C+', '50–54,9'], ['C', '46–49,9']].map(([a, b]) => h('tr', null, h('th', { scope: 'row' }, a), h('td', null, b + ' ball'))))),
+    h('p', null, 'Ball to‘g‘ri javoblar foizi emas: u Rash modeli bo‘yicha, topshiriqlarning qiyinligini hisobga olib chiqariladi. Shuning uchun mock natijasi necha ball olishingizni aytib bermaydi, u qaysi mavzuni takrorlash kerakligini ko‘rsatadi. Bo‘sh qoldirilgan topshiriq ball keltirmaydi, javobni har doim belgilang.'),
+    h('p', { class: 'small muted' }, 'Sertifikat 3 yil amal qiladi. Manba: ', h('a', { href: 'https://lex.uz/uz/docs/-5044726', target: '_blank', rel: 'noopener' }, 'Vazirlar Mahkamasining 646-son qarori'), ', 1-ilova.'),
     h('h2', { id: 'varaq', style: 'margin-top:40px' }, 'Javoblar varaqasini to‘ldirish'),
+    h('p', { class: 'muted' }, 'Bu platformaning qog‘oz testlari uchun varaqa. Rasmiy imtihonda beriladigan varaqa boshqacha ko‘rinishda bo‘lishi mumkin.'),
     h('ol', null,
       h('li', null, 'Yuqoridagi kataklarga ism-familiya va guruhingizni yozing.'),
       h('li', null, 'ID ustunlarida har bir raqam uchun bitta doirachani to‘liq bo‘yang.'),
@@ -198,9 +203,9 @@ async function viewGuide() {
       h('li', null, '36–45-topshiriqlarda javobni katak ichiga aniq yozing.'),
       h('li', null, 'Varaqni bukmang va burchaklardagi qora belgilarni yopmang — varaq telefon kamerasi bilan tekshiriladi.')),
     h('p', null, h('a', { href: 'javoblar-varaqasi.pdf', target: '_blank', rel: 'noopener' }, icon('down', 's'), ' Javoblar varaqasini yuklab olish (PDF, A4)')),
-    h('h2', { id: 'qonunlar', style: 'margin-top:40px' }, 'Imtihon dasturidagi qonunchilik hujjatlari'),
-    h('p', { class: 'muted' }, 'Ushbu hujjatlarga o‘quv dasturidagi mavzular doirasida murojaat qilinadi. Matnlar bilan lex.uz saytida tanishish mumkin.'),
-    h('ol', { class: 'laws' }, LAWS.map((t) => h('li', null, t))),
+    h('h2', { id: 'qonunlar', style: 'margin-top:40px' }, 'Dasturdagi qonunlar'),
+    h('p', null, 'Rasmiy ro‘yxatda 40 ta hujjat bor: Konstitutsiya, 8 ta kodeks, qonunlar va nizomlar. Ro‘yxatda har birining lex.uz havolasi va 2026-yil 1-avgustdan keyin o‘zgargan moddalari ko‘rsatilgan.'),
+    h('p', null, h('a', { class: 'btn ghost', href: '#/qonunlar' }, icon('scale', 's'), 'Qonunlar ro‘yxatini ochish')),
     h('div', { class: 'lp-cta-band', style: 'margin-top:40px' }, h('div', null, h('h2', null, 'Mashq qilishni boshlang'), h('p', null, 'Darslar, kartochkalar va 90 daqiqalik mock imtihon — ustoz bergan ID bilan.')),
       h('div', { class: 'row' }, h('a', { class: 'btn big white', href: '#/kirish' }, 'Platformaga kirish'), su ? h('a', { class: 'btn big line-w', href: su, target: '_blank', rel: 'noopener' }, 'Darsga yozilish') : null))));
   lp.append(h('footer', { class: 'lp-foot' }, h('span', null, `© ${new Date().getFullYear()} ${brand()} · Huquqshunoslik`), h('a', { href: '#/' }, 'Bosh sahifa')));

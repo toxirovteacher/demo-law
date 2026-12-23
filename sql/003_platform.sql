@@ -197,7 +197,7 @@ $$;
 
 create function public._certno(p_map uuid, p_sid text) returns text
 language sql immutable set search_path = '' as $$
-  select 'MMR-' || upper(substr(md5(p_map::text || ':' || p_sid), 1, 8))
+  select 'DL-' || upper(substr(md5(p_map::text || ':' || p_sid), 1, 8))
 $$;
 
 -- what the browser gets: mock questions lose their answers, explanations and sources

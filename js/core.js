@@ -137,6 +137,7 @@ M.ansOk = (given, acc) => {
   const ug = (g.match(/^[^ ]+ ([^ ]+)/) || [])[1], ua = (a.match(/^[^ ]+ ([^ ]+)/) || [])[1];
   return !ua || !ug || ug.startsWith(ua);
 };
+M.tgUrl = (u) => 'https://t.me/' + u;
 M.esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 /* ------------------------------------------------------------------ feedback: toast, modal, confirm */
@@ -144,7 +145,7 @@ let toastTimer = null;
 M.toast = (text, kind) => {
   document.querySelectorAll('.toast').forEach((t) => t.remove());
   const t = h('div', { class: 'toast ' + (kind || ''), role: 'status' }, text);
-  document.body.append(t); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), kind === 'bad' ? 4400 : 2700);
+  document.body.append(t); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), Math.max(kind === 'bad' ? 4400 : 2700, String(text).length * 75));
 };
 const openModals = [];
 M.modal = ({ title, body, foot, full, onClose, cls, sheet }) => {
@@ -316,7 +317,7 @@ M.studentTabs = () => {
   const cur = location.hash.replace(/^#\/?/, '');
   const t = (path, ic, label, on) => h('a', { href: '#/' + path, class: on ? 'on' : '', onclick: () => M.snd('tap') }, icon(ic), label);
   return h('nav', { class: 'tabbar', 'aria-label': 'Bo‘limlar' },
-    t('s', 'map', 'Topshiriqlar', cur === 's' || cur.startsWith('s/map')), t('s/tahlil', 'chart', 'Tahlil', cur.startsWith('s/tahlil') || cur.startsWith('s/xatolar')),
+    t('s', 'map', 'Topshiriqlar', cur === 's' || cur.startsWith('s/map') || cur.startsWith('s/mocklar')), t('s/tahlil', 'chart', 'Tahlil', cur.startsWith('s/tahlil') || cur.startsWith('s/xatolar')),
     t('s/reyting', 'trophy', 'Reyting', cur === 's/reyting'), t('s/profil', 'user', 'Profil', cur.startsWith('s/profil')));
 };
 /* press feedback on phones: iOS Safari shows :active only when the page listens to touches */
@@ -346,7 +347,7 @@ M.route = async (same) => {
   if (M.stopAll) M.stopAll();
   M.closeModals();
   const path = location.hash.replace(/^#\/?/, '').replace(/\?.*$/, '');
-  const r = ROUTES.find((x) => x.re.test(path)) || ROUTES[0];
+  const r = ROUTES.find((x) => x.re.test(path)) || ROUTES.find((x) => x.re.test(''));   // an unknown address opens the landing page
   const args = path.match(r.re) || [];
   if (!M.S.info) { try { M.S.info = await M.rpc('app_info'); } catch (e) { M.S.info = { brand: 'DEMO-LAW', ready: true, counts: {}, materials: [] }; } }
   if (r.guard === 'teacher') {

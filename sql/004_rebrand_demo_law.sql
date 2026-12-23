@@ -1,6 +1,6 @@
 -- DEMO-LAW · brand and certificate prefix (30 Nov 2026).
 -- The default brand shown in the header, cards and certificates is DEMO-LAW,
--- and certificate numbers start with DL- instead of MMR- (same 8-character code after the dash).
+-- and certificate numbers start with DL- and an 8-character code.
 -- Nothing else changes: students, sessions, progress and materials stay as they are.
 
 alter table public.settings alter column brand set default 'DEMO-LAW';

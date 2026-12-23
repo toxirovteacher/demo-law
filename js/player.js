@@ -196,15 +196,16 @@ function renderCards(root, sec, ctx) {
     const who = ctx.who || { name: '', id: '' };
     const flip = h('div', { class: 'flip', role: 'button', tabindex: '0', 'aria-label': 'Kartani aylantirish' },
       h('div', { class: 'face front' }, h('b', null, c.f), h('small', null, 'Bosing — ta’rifni ko‘rasiz')),
-      h('div', { class: 'face back' }, h('p', null, c.b), h('small', null, c.ref), watermark(who)));
+      h('div', { class: 'face back' + (c.b.length > 320 ? ' long' : '') }, h('p', null, c.b), h('small', null, c.ref), watermark(who)));
+    const law = h('div', { class: 'cardlaw' });   // the article itself, only after the card is turned
     const know = h('button', { class: 'btn grow', disabled: true }, icon('check', 's'), 'Bilaman'), again = h('button', { class: 'btn ghost grow', disabled: true }, icon('refresh', 's'), 'Takrorlayman');
-    const turn = () => { flip.classList.toggle('on'); M.snd('tap'); know.disabled = again.disabled = false; };
+    const turn = () => { flip.classList.toggle('on'); M.snd('tap'); know.disabled = again.disabled = false; if (c.lx && !law.firstChild) fill(law, M.refNode('Qonun matni', c.lx)); };
     flip.onclick = turn; flip.onkeydown = (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); turn(); } };
     const mark = (v) => { res[order[i]] = v; M.snd(v ? 'ok' : 'open'); i++; draw(); };
     know.onclick = () => mark(true); again.onclick = () => mark(false);
     fill(wrap, h('div', { class: 'row between' }, h('b', null, `${i + 1} / ${order.length}`), pass ? h('span', { class: 'badge go' }, 'Takrorlash') : h('span', { class: 'small muted' }, sec.title)),
       h('div', { class: 'dots' }, order.map((k, j) => h('i', { class: (res[k] === true ? 'k' : res[k] === false ? 'r' : '') + (j === i ? ' c' : '') }))),
-      h('div', { class: 'flipwrap' }, flip), h('div', { class: 'cardnav' }, again, know));
+      h('div', { class: 'flipwrap' }, flip), h('div', { class: 'cardnav' }, again, know), c.lx ? law : null);
   };
   const summary = async () => {
     const known = res.filter((x) => x === true).length, rep = res.map((x, k) => (x === false ? k : -1)).filter((k) => k >= 0);
@@ -244,10 +245,10 @@ function renderExercise(root, sec, ctx) {
   let ans = new Array(sec.questions.length).fill(null); const t0 = Date.now();
   const wrap = protect(h('div'), null);
   root.append(wrap);
-  HL.attach(wrap, hlKey(ctx, sec), '.qn > div');
+  HL.attach(wrap, hlKey(ctx, sec), M.QHL);
   const draw = () => {
-    const list = sec.questions.map((q, i) => h('div', { class: 'qcard' }, h('div', { class: 'qn' }, h('b', null, i + 1), h('div', { 'data-hlid': 'q' + (i + 1) }, q.q)),
-      answerControl(q, i, () => ans[i], (v) => { ans[i] = v; upd(); })));
+    const list = M.withCases(sec, sec.questions.map((_, i) => i + 1), (n) => h('div', { class: 'qcard' }, M.qbody(sec.questions[n - 1], { n, sec, hl: 'q' + n }),
+      answerControl(sec.questions[n - 1], n - 1, () => ans[n - 1], (v) => { ans[n - 1] = v; upd(); })), true);
     const chk = h('button', { class: 'btn grow big', id: 'exCheck' }, 'Tekshirish');
     const cnt = h('span', { class: 'tm' });
     const upd = () => { cnt.textContent = `${ans.filter((v) => v !== null && v !== '').length}/${ans.length}`; };
@@ -267,16 +268,16 @@ function renderExercise(root, sec, ctx) {
       const att = { id: M.uuid(), kind: 'exercise', material: ctx.mat.id, section: sec.id, map: ctx.map.id, step: ctx.step, score, total, secs: Math.round((Date.now() - t0) / 1000),
         answers: sec.questions.map((q, i) => [i + 1, givenText(q, ans[i]), res[i], rightText(q)]) };
       if (M.xato) sec.questions.forEach((q, i) => M.xato.note({ k: `${ctx.mat.id}:${sec.id}:${i}`, att: att.id, mt: ctx.mat.title, st: sec.title, area: ctx.mat.area,
-        q: { t: q.t, q: q.q, o: q.o, a: q.a, accept: q.accept }, given: givenText(q, ans[i]), right: rightText(q), src: q.src, ref: q.ref }, res[i]));
+        q: Object.assign(M.qkeep(q, sec, i + 1), { t: q.t, a: q.a, accept: q.accept }), given: givenText(q, ans[i]), right: rightText(q), why: q.why, src: q.src, ref: q.ref }, res[i]));
       const r = await M.Q.send('s_attempt', { p_att: att }, att.id).catch((e) => { M.toast(M.msgOf(e), 'bad'); return null; });
       if (r && r.queued) M.toast('Internet yo‘q — natija saqlandi, keyin yuboriladi');
     }
-    const items = sec.questions.map((q, i) => h('div', { class: 'qcard ' + (res[i] ? 'ok' : 'no') }, h('div', { class: 'qn' }, h('b', null, i + 1), h('div', { 'data-hlid': 'q' + (i + 1) }, q.q)),
+    const items = M.withCases(sec, sec.questions.map((_, i) => i + 1), (n) => { const i = n - 1, q = sec.questions[i]; return h('div', { class: 'qcard ' + (res[i] ? 'ok' : 'no') }, M.qbody(q, { n, sec, hl: 'q' + n }),
       h('div', { class: 'why' }, givenText(q, ans[i]) ? h('div', { style: res[i] ? 'color:var(--ok);font-weight:650' : 'color:var(--red);font-weight:650' }, (res[i] ? '✓ ' : '✗ ') + givenText(q, ans[i])) : h('div', { class: 'muted' }, '— javob berilmagan'),
-        res[i] ? null : h('div', { class: 'ra' }, '✓ To‘g‘ri javob: ', rightText(q)), q.src ? h('q', null, q.src) : null, h('small', { class: 'muted' }, q.ref))));
+        res[i] ? null : h('div', { class: 'ra' }, '✓ To‘g‘ri javob: ', rightText(q)), M.whyParts(q)), ctx.mode === 'student' ? M.repBtn({ mt: `${ctx.mat.title}, ${sec.title}`, n, q: q.q, right: rightText(q) }) : null); }, true);
     fill(wrap, h('div', { class: 'card result-head' }, h('div', { class: 'ring', style: `--p:${pct};--c:${pct >= 70 ? 'var(--ok)' : pct >= 40 ? 'var(--gold-b)' : 'var(--red)'}` }, h('b', null, score, h('small', null, '/' + total))),
         h('h2', null, pct >= 90 ? 'Ajoyib!' : pct >= 70 ? 'Yaxshi natija' : pct >= 40 ? 'Yomon emas' : 'Yana bir urinib ko‘ring'),
-        h('p', { class: 'muted' }, `${pct}% to‘g‘ri. Har bir savol ostida modda matni keltirilgan.`)),
+        h('p', { class: 'muted' }, `${pct}% to‘g‘ri.`, sec.questions.every((q) => q.src) ? ' Har bir savol ostida modda matni keltirilgan.' : sec.questions.every((q) => q.why && q.ref) ? ' Har bir savol ostida izoh va manba bor.' : '')),
       items,
       h('div', { class: 'donebar' }, h('button', { class: 'btn ghost grow big', onclick: () => { ans = ans.map(() => null); draw(); window.scrollTo(0, 0); } }, icon('refresh', 's'), 'Qayta urinish'),
         ctx.mode === 'student' ? h('button', { class: 'btn grow big', disabled: ctx.done, onclick: (e) => ctx.finish(e.currentTarget, `${score}/${total}`) }, ctx.done ? 'Bajarilgan' : 'Bajardim') : null));
@@ -291,7 +292,7 @@ function renderMock(root, sec, ctx) {
   const pend = `mockpend:${ctx.mat.id}:${sec.id}`, lastKey = `mocklast:${ctx.mat.id}:${sec.id}`;
   const total = sec.questions.length, secsAll = (sec.minutes || 90) * 60;
   const pending = LS.json(pend, null);
-  if (ctx.mode !== 'student') return previewMock(root, sec);
+  if (ctx.mode !== 'student') return previewMock(root, sec, ctx);
   if (pending) return submit(pending, true);
   const st = LS.json(key, null);
   rules(st);
@@ -314,7 +315,7 @@ function renderMock(root, sec, ctx) {
     LS.put(key, s);
     let part = 0;
     const save = () => LS.put(key, s);
-    const timer = h('span', { class: 'mtimer' }, icon('clock', 's'), h('span'));
+    const timer = h('button', { class: 'mtimer', type: 'button', onclick: () => { s.hide = !s.hide; save(); M.snd('tap'); tick(); } }, icon('clock', 's'), h('span'));
     const sendBtn = h('button', { class: 'btn sm', id: 'mockSend' }, 'Topshirish');
     const tabs = h('div', { class: 'ptab' });
     const grid = h('div', { class: 'qgrid', style: 'margin:10px 0 4px' });
@@ -324,23 +325,26 @@ function renderMock(root, sec, ctx) {
     const bar = h('div', { class: 'mockbar' }, h('div', { class: 'row between nw' }, timer, sendBtn), h('div', { style: 'height:8px' }), tabs);
     qbox.style.position = 'relative';
     fill(root, bar, mapBox, protect(qbox, null));
-    HL.attach(qbox, hlKey(ctx, sec), '.qn > div');
+    HL.attach(qbox, hlKey(ctx, sec), M.QHL);
     const answered = (a, b) => s.answers.slice(a - 1, b).filter((x) => String(x).trim()).length;
+    const flags = () => s.flags || [];
+    const flagBtn = (n) => h('button', { class: 'fl', type: 'button', 'aria-pressed': String(flags().includes(n)), 'aria-label': `${n}-savolga keyin qaytish`, title: 'Keyin qaytish', onclick: (e) => {
+      const on = !flags().includes(n); s.flags = on ? flags().concat(n) : flags().filter((x) => x !== n); save(); M.snd('tap'); e.currentTarget.setAttribute('aria-pressed', String(on)); drawGrid(); } }, icon('flag', 's'));
     const drawTabs = () => fill(tabs, sec.parts.map((p, k) => h('button', { class: k === part ? 'on' : '', onclick: () => { part = k; M.snd('tap'); drawPart(); window.scrollTo(0, 0); } }, p.title, h('small', null, `${answered(p.from, p.to)}/${p.to - p.from + 1} javob`))));
     const drawGrid = () => { const p = sec.parts[part]; mapSum.textContent = `Savollar xaritasi · ${answered(1, total)}/${total} javob`;
-      fill(grid, sec.questions.slice(p.from - 1, p.to).map((q, j) => { const i = p.from - 1 + j; return h('button', { class: String(s.answers[i]).trim() ? 'a' : '', onclick: () => {
+      fill(grid, sec.questions.slice(p.from - 1, p.to).map((q, j) => { const i = p.from - 1 + j, fl = flags().includes(i + 1); return h('button', { class: [String(s.answers[i]).trim() ? 'a' : '', fl ? 'fl' : ''].join(' ').trim(), 'aria-label': `${i + 1}-savol${fl ? ', belgilangan' : ''}`, onclick: () => {
         const el = document.getElementById('mq' + (i + 1)); if (el) el.scrollIntoView({ behavior: M.reduced() ? 'auto' : 'smooth', block: 'center' });
       } }, i + 1); })); };
     const drawPart = () => {
       const p = sec.parts[part];
-      fill(qbox, sec.questions.slice(p.from - 1, p.to).map((q, j) => {
-        const i = p.from - 1 + j;
+      fill(qbox, M.withCases(sec, sec.questions.slice(p.from - 1, p.to).map((_, j) => p.from + j), (n) => {
+        const i = n - 1, q = sec.questions[i];
         const body = q.o ? q.o.map((o, k) => h('button', { class: 'opt' + (s.answers[i] === 'ABCD'[k] ? ' on' : ''), 'data-k': 'ABCD'[k], onclick: (e) => {
             s.answers[i] = 'ABCD'[k]; save(); M.snd('tap'); e.currentTarget.parentNode.querySelectorAll('.opt').forEach((b) => b.classList.toggle('on', b.dataset.k === s.answers[i])); drawTabs(); drawGrid(); } },
-            h('span', { class: 'l' }, 'ABCD'[k]), h('span', null, o)))
+            h('span', { class: 'l' }, 'ABCD'[k]), h('span', null, M.optNodes(o))))
           : h('input', { class: 'inp', placeholder: 'Javobni yozing', value: s.answers[i] || '', autocomplete: 'off', oninput: (e) => { s.answers[i] = e.target.value.slice(0, 200); save(); }, onchange: () => { drawTabs(); drawGrid(); } });
-        return h('div', { class: 'qcard', id: 'mq' + (i + 1) }, h('div', { class: 'qn' }, h('b', null, i + 1), h('div', { 'data-hlid': 'q' + (i + 1) }, q.q)), body);
-      }), h('div', { class: 'row', style: 'margin:8px 0 30px' }, part > 0 ? h('button', { class: 'btn ghost grow', onclick: () => { part--; drawPart(); window.scrollTo(0, 0); } }, icon('back', 's'), sec.parts[part - 1].title) : null,
+        return h('div', { class: 'qcard', id: 'mq' + n }, flagBtn(n), M.qbody(q, { n, sec, hl: 'q' + n }), body);
+      }, true), h('div', { class: 'row', style: 'margin:8px 0 30px' }, part > 0 ? h('button', { class: 'btn ghost grow', onclick: () => { part--; drawPart(); window.scrollTo(0, 0); } }, icon('back', 's'), sec.parts[part - 1].title) : null,
         part < sec.parts.length - 1 ? h('button', { class: 'btn grow', onclick: () => { part++; drawPart(); window.scrollTo(0, 0); } }, sec.parts[part + 1].title, icon('next', 's')) : h('button', { class: 'btn gold grow', onclick: () => sendBtn.click() }, 'Topshirish')));
       qbox.append(watermark(ctx.who));
       drawTabs(); drawGrid();
@@ -348,8 +352,11 @@ function renderMock(root, sec, ctx) {
     let warned = false;
     const tick = () => {
       const left = secsAll - (Date.now() - s.start) / 1000;
-      timer.lastChild.textContent = M.mmss(left);
+      const hid = s.hide && left >= 300;                                   // the last five minutes always show
+      timer.lastChild.textContent = hid ? 'Vaqt' : M.mmss(left); timer.classList.toggle('hid', !!hid);
+      timer.setAttribute('aria-label', hid ? 'Vaqtni ko‘rsatish' : 'Vaqtni yashirish'); timer.title = timer.getAttribute('aria-label');
       timer.classList.toggle('low', left < 300);
+      if (left < 900 && left >= 300 && !s.w15) { s.w15 = 1; save(); M.snd('tap'); M.vib(40); M.toast('15 daqiqa qoldi. Qog‘oz imtihonda javoblarni varaqaga ko‘chirish vaqti.'); }
       if (left < 300 && !warned) { warned = true; M.snd('lock'); M.vib([60, 40, 60]); M.toast('5 daqiqa qoldi'); }
       if (left <= 0) { clearInterval(iv); M.toast('Vaqt tugadi — ish topshirildi'); finish(true); }
     };
@@ -357,7 +364,8 @@ function renderMock(root, sec, ctx) {
     const finish = (auto) => { clearInterval(iv); const p = { id: s.id, answers: s.answers.map((x) => String(x || '').trim()), secs: Math.min(secsAll, Math.round((Date.now() - s.start) / 1000)) }; LS.put(pend, p); LS.del(key); submit(p, false, auto); };
     sendBtn.onclick = async () => {
       const blank = s.answers.filter((x) => !String(x).trim()).length;
-      if (!(await M.confirm(blank ? `${blank} ta topshiriq javobsiz. Ish topshirilsinmi?` : 'Barcha javoblar belgilandi. Ish topshirilsinmi?', 'Topshirish'))) return;
+      const fl = flags().length ? ` ${flags().length} ta savol «keyin qaytish» deb belgilangan.` : '';
+      if (!(await M.confirm(`${blank ? `${blank} ta topshiriq javobsiz.` : 'Barcha javoblar belgilandi.'}${fl} Ish topshirilsinmi?`, 'Topshirish'))) return;
       finish(false);
     };
     drawPart();
@@ -368,7 +376,8 @@ function renderMock(root, sec, ctx) {
       const r = await rpc('s_mock_submit', { p_token: tok(), p_id: p.id, p_material: ctx.mat.id, p_section: sec.id, p_answers: p.answers, p_secs: p.secs, p_map: ctx.map.id, p_step: ctx.step });
       LS.del(pend); if (r && r.total) LS.put(lastKey, { score: r.score, total: r.total, at: new Date().toISOString() });
       /* the area split of this mock, for the Tahlil page (the server keeps the answers; this device keeps the split) */
-      if (r && r.areas && ctx.who) { const k = 'mockar:' + ctx.who.id, l = LS.json(k, []).filter((x) => x.id !== p.id); l.push({ id: p.id, at: r.at, areas: r.areas }); LS.put(k, l.slice(-40)); }
+      if (r && r.areas && ctx.who) { const k = 'mockar:' + ctx.who.id, l = LS.json(k, []).filter((x) => x.id !== p.id); l.push({ id: p.id, m: ctx.mat.id, at: r.at, areas: r.areas, codes: topicsOf(r) }); LS.put(k, l.slice(-60)); }
+      if (M.mockSeen && r && r.total) M.mockSeen(ctx.who, ctx.mat.id, r.score, r.total, r.at);
       result(r, p.id);
     } catch (e) {
       if (e.net) {
@@ -380,44 +389,48 @@ function renderMock(root, sec, ctx) {
     }
     void resumed;
   }
+  const topicsOf = (r) => { const ok = {}; (r.review || []).forEach((x) => { ok[x.n] = x.ok; }); return M.byTopic(sec.questions, (i) => ok[i + 1]); };
   function result(r, attId) {
-    const pct = Math.round(r.score / r.total * 100);
+    const pct = Math.round(r.score / r.total * 100), topics = topicsOf(r);
     M.snd(pct >= 60 ? 'cert' : 'done'); if (pct >= 60) M.confetti();
     if (M.xato && r.review) r.review.forEach((x) => {
       const q = sec.questions[x.n - 1]; if (!q) return;
       const L = (c) => (q.o && c ? `${c}) ${q.o['ABCD'.indexOf(c)] || ''}` : c || '');
       M.xato.note({ k: `${ctx.mat.id}:${sec.id}:${x.n - 1}`, att: attId || '', mt: ctx.mat.title, st: sec.title, area: q.area,
-        q: { t: q.o ? 'mc' : 'mw', q: q.q, o: q.o, a: x.right }, given: L(x.given), right: L(x.right), src: x.src, ref: x.ref }, x.ok);
+        q: Object.assign(M.qkeep(q, sec, x.n), { t: q.o ? 'mc' : 'mw', a: x.right, accept: x.acc }), given: L(x.given), right: L(x.right), why: x.why || undefined, src: x.src, ref: x.ref }, x.ok);
     });
     let onlyWrong = false;
     const rev = h('div');
-    const drawRev = () => fill(rev, r.review.filter((x) => !onlyWrong || !x.ok).map((x) => {
-      const q = sec.questions[x.n - 1];
+    const byN = {}; r.review.forEach((x) => { byN[x.n] = x; });
+    const drawRev = () => fill(rev, M.withCases(sec, r.review.filter((x) => !onlyWrong || !x.ok).map((x) => x.n), (n) => {
+      const x = byN[n], q = sec.questions[n - 1];
       const gv = q.o && x.given ? `${x.given}) ${q.o['ABCD'.indexOf(x.given)] || ''}` : x.given;
-      const rt = q.o ? `${x.right}) ${q.o['ABCD'.indexOf(x.right)] || ''}` : x.right;
-      return h('div', { class: 'qcard ' + (x.ok ? 'ok' : 'no') }, h('div', { class: 'qn' }, h('b', null, x.n), h('div', null, q.q)),
+      const rt = q.o ? `${x.right}) ${q.o['ABCD'.indexOf(x.right)] || ''}` : x.right, more = x.ok ? [] : (x.acc || []).filter((a) => a !== x.right).slice(0, 6);
+      return h('div', { class: 'qcard ' + (x.ok ? 'ok' : 'no') }, M.qbody(q, { n, sec }),
         h('div', { class: 'why' }, gv ? h('div', { style: `font-weight:650;color:var(${x.ok ? '--ok' : '--red'})` }, (x.ok ? '✓ ' : '✗ ') + gv) : h('div', { class: 'muted' }, '— javob berilmagan'),
-          x.ok ? null : h('div', { class: 'ra' }, '✓ To‘g‘ri javob: ', rt), x.src ? h('q', null, x.src) : null, h('small', { class: 'muted' }, x.ref)));
+          x.ok ? null : h('div', { class: 'ra' }, '✓ To‘g‘ri javob: ', rt), more.length ? h('div', { class: 'acc' }, `Shunday yozilsa ham qabul qilinadi: ${more.join('; ')}`) : null, M.whyParts({ why: x.why, src: x.src, ref: x.ref, lx: q.lx })), M.repBtn({ mt: ctx.mat.title, n, q: q.q, right: rt }));
     }));
     const tog = h('label', { class: 'switch' }, h('input', { type: 'checkbox', onchange: (e) => { onlyWrong = e.target.checked; drawRev(); } }), h('span', null, 'Faqat xatolarni ko‘rsatish'));
     fill(root, h('div', { class: 'card result-head' }, h('div', { class: 'ring', style: `--p:${pct};--c:${pct >= 70 ? 'var(--ok)' : pct >= 45 ? 'var(--gold-b)' : 'var(--red)'}` }, h('b', null, r.score, h('small', null, '/' + r.total))),
-        h('h2', null, sec.title + ' natijasi'), h('p', { class: 'muted' }, `${pct}% · ${M.mmss(r.secs || 0)} vaqt sarflandi`)),
+        h('h2', null, sec.title + ' natijasi'), h('p', { class: 'muted' }, `${pct}% · ${M.mmss(r.secs || 0)} vaqt sarflandi`), r.secs >= 60 ? h('p', { class: 'muted small' }, `O‘rtacha har topshiriqqa ${M.mmss(r.secs / r.total)}. Imtihonda bittasiga ${M.mmss(secsAll / r.total)} to‘g‘ri keladi.`) : null),
       h('div', { class: 'card' }, h('h3', null, 'Qismlar bo‘yicha'), h('table', { class: 'tbl' }, h('tbody', null,
         r.parts.map((p) => h('tr', null, h('td', null, p.title), h('td', { class: 'num' }, h('b', null, `${p.score}/${p.total}`)))),
         Object.keys(r.areas).sort().map((a) => h('tr', null, h('td', { class: 'muted' }, M.AREA[a] || a), h('td', { class: 'num' }, `${r.areas[a].score}/${r.areas[a].total}`)))))),
+      Object.keys(topics).length ? h('div', { class: 'card' }, h('h3', null, 'Mavzular bo‘yicha'), M.topicRows(topics)) : null,
       h('div', { class: 'row between', style: 'margin:18px 2px 6px' }, h('h3', { style: 'margin:0' }, 'Javoblar tahlili'), tog), rev,
       h('div', { class: 'donebar' }, h('button', { class: 'btn ghost grow big', onclick: async () => { if (await M.confirm('Yangi urinish boshlansinmi? Bu natija profilingizda saqlanib qoladi.', 'Qayta topshirish')) rules(null); } }, icon('refresh', 's'), 'Qayta topshirish'),
         h('button', { class: 'btn grow big', disabled: ctx.done, onclick: (e) => ctx.finish(e.currentTarget, `${r.score}/${r.total}`) }, ctx.done ? 'Bajarilgan' : 'Bajardim')));
     drawRev(); window.scrollTo(0, 0);
   }
 }
-function previewMock(root, sec) {
-  root.append(h('div', { class: 'card' }, h('h2', null, sec.title), h('p', { class: 'muted' }, `${sec.questions.length} topshiriq · ${sec.minutes} daqiqa. Ko‘rib chiqish rejimi: to‘g‘ri javoblar belgilangan.`),
-    h('ul', { class: 'mrules' }, sec.rules.map((r) => h('li', null, icon('check', 's'), h('span', null, r))))),
-    ...sec.questions.map((q, i) => h('div', { class: 'qcard' }, h('div', { class: 'qn' }, h('b', null, i + 1), h('div', null, q.q, h('div', { class: 'tiny muted' }, M.AREA[q.area]))),
-      q.o ? q.o.map((o, k) => h('div', { class: 'opt' + ('ABCD'[k] === q.answer ? ' right' : '') }, h('span', { class: 'l' }, 'ABCD'[k]), h('span', null, o)))
+/* bare: without the head card; after(q, n): the teacher's check under a question (library.js) */
+function previewMock(root, sec, { bare, after } = {}) {
+  root.append(...(bare ? [] : [h('div', { class: 'card' }, h('h2', null, sec.title), h('p', { class: 'muted' }, `${sec.questions.length} topshiriq · ${sec.minutes} daqiqa. Ko‘rib chiqish rejimi: to‘g‘ri javoblar belgilangan.`),
+    h('ul', { class: 'mrules' }, sec.rules.map((r) => h('li', null, icon('check', 's'), h('span', null, r)))))]),
+    ...M.withCases(sec, sec.questions.map((_, i) => i + 1), (n) => { const q = sec.questions[n - 1]; return h('div', { class: 'qcard', id: 'mq' + n }, M.qbody(q, { n, sec, after: h('div', { class: 'tiny muted' }, q.code ? `${q.code} ${M.TOPIC[q.code] || ''}` : M.AREA[q.area]) }),
+      q.o ? q.o.map((o, k) => h('div', { class: 'opt' + ('ABCD'[k] === q.answer ? ' right' : '') }, h('span', { class: 'l' }, 'ABCD'[k]), h('span', null, M.optNodes(o))))
         : h('div', { class: 'why' }, h('div', { class: 'ra' }, 'Qabul qilinadi: ', (q.accept || []).join('; '))),
-      h('div', { class: 'why' }, q.src ? h('q', null, q.src) : null, h('small', { class: 'muted' }, q.ref)))));
+      h('div', { class: 'why' }, M.whyParts(q)), after ? after(q, n) : null); }));
 }
 
 /* ------------------------------------------------------------ one player for every section kind */
@@ -437,7 +450,7 @@ async function viewStep(mapId, stepStr) {
   const next = M.nextStep(m), done = m.done.includes(step);
   if (step > next) { M.toast('Avval oldingi qadamni bajaring', 'bad'); location.hash = '#/s/map/' + mapId; return; }
   const s = m.steps[step];
-  const main = M.page({ title: s.t, sub: `${step + 1}/${m.steps.length} · ${m.title}`, back: '#/s/map/' + mapId, cls: 'player' });
+  const main = M.page({ title: s.t, sub: `${step + 1}/${m.steps.length} · ${m.title}`, back: M.isMock(m) && M.hasHub(d) ? '#/s/mocklar' : '#/s/map/' + mapId, cls: 'player' });
   M.loading(main);
   const mat = await material(s.m);
   const sec = mat.content.sections.find((x) => x.id === s.x);
@@ -452,7 +465,8 @@ async function viewStep(mapId, stepStr) {
       try {
         const r = await rpc('s_mark', { p_token: tok(), p_map: m.id, p_step: step, p_done: true, p_info: info });
         S.home = null; LS.del(`open:${m.id}:${step}`); M.celebrate(r.gain, r.finished);
-        setTimeout(() => { location.hash = r.finished ? `#/s/sert/${m.id}` : `#/s/map/${m.id}`; }, r.gain ? 1300 : 200);
+        const from = location.hash;   // don't pull the student back if they already went elsewhere
+        setTimeout(() => { if (location.hash === from) location.hash = !r.finished ? `#/s/map/${m.id}` : M.isMock(m) && M.hasHub(d) ? '#/s/mocklar' : `#/s/sert/${m.id}`; }, r.gain ? 1300 : 200);
       } catch (e) {
         M.busy(btn, false, 'Bajardim');
         if (e.code === 'need_proof') { M.snd('no'); M.toast(sec.kind === 'lesson' ? 'Dars kamida 1 daqiqa ochiq turishi kerak.' : 'Natija hali saqlanmadi. Internetni tekshirib, qayta urinib ko‘ring.', 'bad'); }
