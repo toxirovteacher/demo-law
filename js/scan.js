@@ -27,7 +27,7 @@ const OMRW = {
   w: null, seq: 0, pend: new Map(),
   init() { if (this.w) return; this.w = new Worker('worker.js?v=3a3a4d328d');
     this.w.onmessage = (e) => { const m = e.data, p = this.pend.get(m.id); if (!p) return; this.pend.delete(m.id); m.error ? p.rej(new Error(m.error)) : p.res(m); };
-    this.w.onerror = () => { for (const p of this.pend.values()) p.rej(new Error('worker')); this.pend.clear(); }; },
+    this.w.onerror = () => { for (const p of this.pend.values()) p.rej(new Error('worker')); this.pend.clear(); this.w.terminate(); this.w = null; }; },   // could not be loaded: the next photo starts a new one
   call(type, g, w, hh) { this.init(); const id = ++this.seq; return new Promise((res, rej) => { this.pend.set(id, { res, rej }); this.w.postMessage({ type, id, w, h: hh, buf: g.buffer }, [g.buffer]); }); },
 };
 function toGray(img, w, hh) { const d = img.data, g = new Uint8Array(w * hh); for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8; return g; }
@@ -107,10 +107,12 @@ async function viewScan() {
   const qBox = h('div');
   const waiting = () => M.Q.mine('t_result_save');
   const bad = (x) => h('div', { class: 'queue' }, h('span', { class: 'grow' }, h('b', null, `ID ${x.args.p_student}`), ` varaqasi saqlanmadi: ${M.msgOf(x.err)}`), h('button', { class: 'link', onclick: async () => { if (await M.confirm(`ID ${x.args.p_student} varaqasining natijasi bu qurilmadan o‘chirilsinmi?`, 'O‘chirish', true)) { M.Q.del(x.qid); showQueue(); } } }, 'O‘chirish'));
-  const showQueue = () => { const l = waiting(), n = l.filter((x) => !x.err).length; fill(qBox, l.filter((x) => x.err).map(bad), n ? h('div', { class: 'queue' }, h('span', { class: 'grow' }, `${n} ta natija hali yuborilmagan. Ular shu qurilmada saqlanib turibdi.`),
-    h('button', { class: 'btn sm', onclick: async () => { const k = await M.Q.flush(); S.results = {}; M.toast(k ? `${k} ta yuborildi` : 'Hozircha yuborilmadi. Birozdan so‘ng yana urinib ko‘ring.', k ? 'ok' : 'bad'); showQueue(); updCount(); } }, 'Yuborish')) : null); };
+  const others = () => { const me = M.who('t'), n = me ? M.Q.all().filter((x) => x.fn === 't_result_save' && x.who !== me).length : 0; return n ? h('p', { class: 'small muted others' }, `Bu qurilmada boshqa ustozning ${n} ta varaqasi turibdi. U kirganda yuboriladi.`) : null; };
+  const showQueue = () => { const l = waiting(), n = l.filter((x) => !x.err).length; fill(qBox, others(), l.filter((x) => x.err).map(bad), n ? h('div', { class: 'queue' }, h('span', { class: 'grow' }, `${n} ta natija hali yuborilmagan. Ular shu qurilmada saqlanib turibdi.`),
+    h('button', { class: 'btn sm', onclick: async () => { const k = await M.Q.flush(); S.results = {}; const left = waiting().some((x) => !x.err); M.toast(k ? `${k} ta yuborildi` : !left ? 'Hammasi yuborilgan' : 'Hozircha yuborilmadi. Birozdan so‘ng yana urinib ko‘ring.', k || !left ? 'ok' : 'bad'); showQueue(); updCount(); } }, 'Yuborish')) : null); };
   const count = h('span', { class: 'badge' });
   const updCount = async () => { try { const r = await loadResults(test.id); count.textContent = `Tekshirilgan: ${r.length}`; } catch (e) { count.textContent = ''; } };
+  const sent = () => { if (!qBox.isConnected) { window.removeEventListener('demolaw-sent', sent); return; } S.results = {}; showQueue(); updCount(); }; window.addEventListener('demolaw-sent', sent);   // sent by itself: the line goes away
   const sel = h('select', { class: 'inp', id: 'testSel', onchange: () => { LS.set('test', sel.value); test = curTest(); updCount(); } }, S.tests.map((t) => h('option', { value: t.id, selected: t.id === test.id }, `${t.title} (${M.fmtDate(t.date)})`)));
   const video = h('video', { muted: true, autoplay: true, playsinline: true }), ov = h('canvas', { class: 'ov' }), msg = h('div', { class: 'scanmsg' }, 'Kamera yoqilmoqda…');
   const wrap = h('div', { class: 'scanwrap hidden' }, video, ov, msg);
@@ -164,7 +166,7 @@ function review(res, test, done) {
   const prev = () => (student && S.results[test.id] ? S.results[test.id].find((r) => r.id === student.id) : null);
   const showWho = () => {
     if (student) { const p = prev(); whoLine.className = 'wl ok'; fill(whoLine, '✓ ', student.name, student.group ? `, ${student.group}` : '', p ? h('div', { class: 'small', style: 'color:var(--warn);margin-top:4px' }, `Bu o‘quvchining natijasi bor (${p.total}/45). Saqlasangiz, yangisi bilan almashtiriladi.`) : null); pick.value = student.id; }
-    else { whoLine.className = 'wl bad'; fill(whoLine, idRead.includes('?') ? '⚠ ID to‘liq o‘qilmadi. ID ni yozing yoki ro‘yxatdan tanlang.' : `⚠ ${idRead} ID li o‘quvchi ro‘yxatda yo‘q. To‘g‘ri o‘quvchini tanlang.`); }
+    else { whoLine.className = 'wl bad'; fill(whoLine, idRead.includes('?') ? '⚠ ID to‘liq o‘qilmadi. ID ni yozing yoki ro‘yxatdan tanlang.' : M.many() ? `⚠ ${idRead} ID sizning ro‘yxatingizda yo‘q. ID xato bo‘yalgan bo‘lsa, o‘quvchini tanlang. Varaqa boshqa ustozning o‘quvchisiniki bo‘lsa, saqlamang.` : `⚠ ${idRead} ID li o‘quvchi ro‘yxatda yo‘q. To‘g‘ri o‘quvchini tanlang.`); }
     upd();
   };
   idIn.oninput = () => { const v = idIn.value.replace(/\D/g, ''); idIn.value = v; student = v.length === 5 ? byId(v) || null : null; if (!student) pick.value = ''; showWho(); };

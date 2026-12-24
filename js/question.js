@@ -57,8 +57,9 @@ M.refNode = (ref, lx) => { const u = M.lawUrl(lx); return !ref ? null : u && /#/
 M.whyParts = (q) => [q.why ? h('p', { class: 'wx' }, String(q.why).split('\n').map((x) => h('span', null, x))) : null, q.src ? h('q', null, q.src) : null, M.refNode(q.ref, q.lx)];
 /* "is there a mistake in this question?": a ready text for the teacher. Nothing is stored or sent by the site itself. */
 M.repBtn = (o) => h('button', { class: 'link rep', type: 'button', onclick: () => report(o) }, 'Savolda xato bormi?');
-function report({ mt, n, q, right }) {
-  const ta = h('textarea', { class: 'inp', rows: 3, maxlength: 300, placeholder: 'Masalan: B javob ham to‘g‘ri, chunki …' }), tgName = (M.S.info || {}).tg;
+async function report({ mt, n, q, right }) {
+  const st = /^#\/s\//.test(location.hash), hm = st ? M.S.home || (M.many() ? await M.loadHome().catch(() => null) : null) : null, own = (M.S.info || {}).tg;   // a student writes to the own teacher, never to somebody else's
+  const ta = h('textarea', { class: 'inp', rows: 3, maxlength: 300, placeholder: 'Masalan: B javob ham to‘g‘ri, chunki …' }), tgName = !st ? own : hm ? hm.tg || (hm.invited ? null : own) : M.many() ? null : own;
   const text = () => [`${(M.S.info || {}).brand || 'DEMO-LAW'}: savolni tekshirib bering.`, `${mt}, ${n}-topshiriq`, `«${String(q).replace(/\s+/g, ' ').slice(0, 140)}${String(q).length > 140 ? '…' : ''}»`, `Platformadagi javob: ${String(right).slice(0, 90)}`, ta.value.trim() ? `Izoh: ${ta.value.trim()}` : ''].filter(Boolean).join('\n');
   const copy = async () => { try { await navigator.clipboard.writeText(text()); M.toast('Matn nusxalandi. Ustozga yuboring.', 'ok'); } catch (e) { prompt('Matnni nusxalang:', text()); } };
   const tg = tgName ? h('a', { class: 'btn grow', target: '_blank', rel: 'noopener' }, icon('send', 's'), 'Telegram') : null, upd = () => { if (tg) tg.href = `${M.tgUrl(tgName)}?text=${encodeURIComponent(text())}`; };

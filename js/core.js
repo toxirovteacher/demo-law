@@ -96,6 +96,7 @@ M.inkOn = (hex) => { const c = String(hex).replace('#', ''); const L = (i) => { 
 M.ava = (code, xp, cls) => h('span', { class: 'ava' + (cls ? ' ' + cls : ''), style: `--fr:${M.level(xp || 0).color}`, 'aria-hidden': 'true' }, M.AVATARS[code] || M.AVATARS.a1);
 const OY = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentyabr', 'oktyabr', 'noyabr', 'dekabr'];
 const pad = (n) => String(n).padStart(2, '0');
+M.fmtCode = (c) => String(c || '').replace(/^(\d{3})(\d{3})$/, '$1 $2');
 M.fmtDate = (d) => { if (!d) return ''; const x = new Date(d); if (isNaN(x)) { const [y, m, dd] = String(d).slice(0, 10).split('-'); return `${+dd}-${OY[+m - 1]}, ${y}`; } return `${x.getDate()}-${OY[x.getMonth()]}, ${x.getFullYear()}`; };
 M.fmtTime = (d) => { const x = new Date(d); return `${pad(x.getHours())}:${pad(x.getMinutes())}`; };
 M.ago = (d) => {
@@ -197,6 +198,9 @@ M.MSG = {
   locked_step: 'Avval oldingi qadamni bajaring.', need_proof: 'Avval topshiriqni bajaring.', locked_avatar: 'Bu avatar hali ochilmagan.',
   bad_photo: 'Faqat JPG, PNG yoki WEBP rasm (600 KB gacha).', bad_tg: 'Telegram nomi 4–40 ta lotin harf, raqam yoki _ belgisidan iborat bo‘lsin.',
   bad_phone: 'Telefon raqami noto‘g‘ri.', id_space: 'Bo‘sh ID qolmadi.',
+  blocked: 'Kabinetingiz yopilgan. Qayta ochish uchun platforma egasiga yozing.', old_link: 'Bu havola eskirgan. Platforma egasidan yangisini so‘rang.', owner_only: 'Buni faqat platforma egasi qila oladi.',
+  not_checked: 'Bu material hali tekshirilmagan: o‘quvchilarga berilmaydi.', no_slip: 'Avval rozilik varaqalari imzolanganini belgilang.', no_own_id: 'ID raqamni platforma beradi: ro‘yxatda faqat ismlarni yozing.',
+  old_code: 'Karta eskirgan. Ustozdan yangi kod so‘rang.', trial_full: 'Sinov o‘quvchilari 5 tadan oshmaydi.', paused: 'Savollar yangilanmoqda. Birozdan so‘ng yana oching.',
 };
 M.msgOf = (e) => M.MSG[e && (e.code || e.message || e)] || (e && e.message) || 'Xatolik yuz berdi.';
 
@@ -217,6 +221,7 @@ M.rpc = async (fn, args = {}) => {
   if (!r.ok) {
     const m = (j && j.message) || ('HTTP ' + r.status); const er = new Error(m); er.code = m; er.status = r.status; er.pg = (j && j.code) || '';
     if (m === 'auth') M.onAuthLost(fn);
+    if (m === 'blocked' && location.hash.startsWith('#/t')) { M.S.tme = null; setTimeout(() => M.closedPage(), 0); }   // the class was closed while the page was open
     throw er;
   }
   return j;
@@ -234,9 +239,12 @@ M.who = (role) => {
 M.exKey = (kind, ...rest) => [kind, M.meId() || '?', ...rest].join(':');   // 'mock:10001:mock-3:mock'
 M.revKey = (id) => `review:${M.who('t') || 't'}:${id}`;
 /* another person on this device: nothing of the last one stays in memory */
-M.forget = () => { const S = M.S; S.home = null; S.students = S.tests = null; S.results = {}; S.mat = {}; };
-/* not a refusal: no connection, a slow or busy server, a sign-in that ran out. The same thing sent later will go through. */
-M.later = (e) => !!e && (e.net || e.code === 'auth' || e.code === 'locked' || e.status >= 500 || e.status === 408 || e.status === 429 || e.pg === '57014' || /^PGRST/.test(e.pg || ''));
+M.forget = () => { const S = M.S; S.home = null; S.addKeep = null; S.students = S.tests = null; S.results = {}; S.mat = {}; for (const k of ['tgrp', 'tsort', 'rgrp', 'grp', 'test']) LS.del(k); };
+/* not a refusal: no connection, a slow or busy server, a sign-in that ran out, material that is paused. The same thing sent later will go through. */
+/* what a student reads on material nobody has approved: in the owner's class the teacher checks it, in other classes a lawyer has to */
+M.UNCHECKED = 'Savollar hali huquqshunos tomonidan tasdiqlanmagan';
+M.draftSay = (own) => (M.S.home && M.S.home.invited ? M.UNCHECKED : own);
+M.later = (e) => !!e && (e.net || e.code === 'auth' || e.code === 'locked' || e.code === 'paused' || e.status >= 500 || e.status === 408 || e.status === 429 || e.pg === '57014' || /^PGRST/.test(e.pg || ''));
 
 /* results queue: stored until the server confirms (attempts, mock papers, scanned sheets) */
 let sending = null;
@@ -246,7 +254,7 @@ M.Q = {
   mine(fn) { const me = M.who(M.Q.role(fn)); return M.Q.all().filter((x) => x.fn === fn && me && x.who === me); },
   add(fn, args, key, who) { who = who || M.who(M.Q.role(fn)) || '?'; const l = M.Q.all().filter((x) => !(key && x.key === key && x.who === who)); l.push({ qid: M.uuid(), fn, args, key: key || null, at: Date.now(), who }); M.Q.put(l); },
   del(qid) { M.Q.put(M.Q.all().filter((x) => x.qid !== qid)); },
-  flush() { return sending || (sending = M.Q.run().finally(() => { sending = null; })); },
+  flush() { return sending || (sending = M.Q.run().then((n) => { if (n) setTimeout(() => window.dispatchEvent(new Event('demolaw-sent')), 0); return n; }).finally(() => { sending = null; })); },
   async run() {
     if (!M.Q.all().length) return 0;
     if (M.tTok() && !M.S.tme && M.Q.all().some((x) => x.fn.startsWith('t_'))) { try { const w = await M.rpc('whoami', { p_token: M.tTok() }); if (w && w.role === 'teacher') M.S.tme = w; } catch (e) { /* not known yet: nothing goes out */ } }
@@ -367,8 +375,8 @@ document.addEventListener('touchstart', () => {}, { passive: true });
 M.teacherNav = () => {
   const cur = location.hash.replace(/^#\/?/, '');
   const T = [['t', 'grid', 'Umumiy'], ['t/oquvchilar', 'users', 'O‘quvchilar'], ['t/topshiriqlar', 'layers', 'Topshiriqlar'], ['t/reyting', 'trophy', 'Reyting'],
-    ['t/faollik', 'activity', 'Faollik'], ['t/mehmonlar', 'guest', 'Mehmonlar'], ['t/qogoz', 'scan', 'Qog‘oz test'], ['t/sozlamalar', 'gear', 'Sozlamalar']];
-  const on = (p) => (p === 't' ? cur === 't' : cur === p || cur.startsWith(p + '/') || (p === 't/oquvchilar' && cur.startsWith('t/oquvchi/')) || (p === 't/topshiriqlar' && cur.startsWith('t/material/')) || (p === 't/qogoz' && /^t\/(skaner|natijalar|testlar)/.test(cur)));
+    ['t/faollik', 'activity', 'Faollik'], ['t/mehmonlar', 'guest', 'Mehmonlar'], ['t/qogoz', 'scan', 'Qog‘oz test'], ['t/sozlamalar', 'gear', 'Sozlamalar']].filter(([p]) => p !== 't/mehmonlar' || !M.invited());
+  const on = (p) => (p === 't' ? cur === 't' || cur.startsWith('t/k/') : cur === p || cur.startsWith(p + '/') || (p === 't/oquvchilar' && cur.startsWith('t/oquvchi/')) || (p === 't/topshiriqlar' && cur.startsWith('t/material/')) || (p === 't/sozlamalar' && cur.startsWith('t/ustozlar')) || (p === 't/qogoz' && /^t\/(skaner|natijalar|testlar)/.test(cur)));
   const nav = h('nav', { class: 'tnav', 'aria-label': 'Kabinet bo‘limlari' }, T.map(([p, ic, l]) => h('a', { href: '#/' + p, class: on(p) ? 'on' : '' }, icon(ic), l)));
   setTimeout(() => { const a = nav.querySelector('.on'); if (a && a.scrollIntoView) a.scrollIntoView({ inline: 'center', block: 'nearest' }); }, 0);
   return nav;
@@ -398,6 +406,8 @@ M.route = async (same) => {
       try { M.S.tme = await M.rpc('whoami', { p_token: M.tTok() }); } catch (e) { if (M.later(e) && e.code !== 'auth') return M.offline(); M.S.tme = null; }
       if (!M.S.tme || M.S.tme.role !== 'teacher') { LS.del('t'); M.S.tme = null; location.hash = '#/ustoz'; return; }
     }
+    if (M.S.tme.blocked) return M.closedPage();
+    if (M.invited()) LS.put('tw', { code: M.S.tme.code, name: M.S.tme.name });
   }
   if (r.guard === 'student') {
     if (!M.sTok()) { location.hash = '#/kirish'; return; }
@@ -414,7 +424,7 @@ M.route = async (same) => {
   lastPath = path;
   try { await r.fn(...args.slice(1)); }
   catch (e) {
-    if (e.code === 'auth') return; console.error(e); if (my !== seq) return;
+    if (e.code === 'auth' || e.code === 'blocked') return; console.error(e); if (my !== seq) return;
     if (e.net) return M.offline();
     M.toast(M.msgOf(e), 'bad');
     /* never leave a page spinning: offer a retry where the loader was */

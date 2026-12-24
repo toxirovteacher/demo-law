@@ -308,8 +308,10 @@ function renderMock(root, sec, ctx) {
         h('div', { class: 'grow' }, h('h2', { style: 'margin:0 0 4px' }, sec.title), h('div', { class: 'muted' }, `${total} topshiriq · ${sec.minutes} daqiqa`))),
       h('hr', { class: 'sep' }), h('ul', { class: 'mrules' }, sec.rules.map((r) => h('li', null, icon('check', 's'), h('span', null, r)))),
       h('div', { class: 'row' }, sec.parts.map((p) => h('span', { class: 'badge new' }, `${p.title}: ${p.from}–${p.to}`))),
+      ctx.mat && ctx.mat.status === 'draft' ? h('div', { class: 'proof', style: 'margin:14px 0 0' }, icon('info'), h('div', null, M.draftSay('Bu savollar ustoz tekshiruvida.'))) : null,
       (() => { const last = LS.json(lastKey, null); return last && last.total ? h('div', { class: 'proof', style: 'margin:14px 0 0' }, icon('check'),
-        h('div', null, `Oxirgi natijangiz: ${last.score}/${last.total} (${Math.round(last.score / last.total * 100)}%) · ${M.fmtDate(last.at)}. Qayta topshirsangiz, yangi natija ham saqlanadi.`)) : null; })(),
+        h('div', null, `Oxirgi natijangiz: ${last.score}/${last.total} (${Math.round(last.score / last.total * 100)}%) · ${M.fmtDate(last.at)}. Qayta topshirsangiz, yangi natija ham saqlanadi.`,
+          ctx.mode === 'student' && !ctx.done && last.map === ctx.map.id && last.step === ctx.step ? h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn soft', id: 'mockDone', onclick: (e) => ctx.finish(e.currentTarget, `${last.score}/${last.total}`) }, 'Bajardim')) : null)) : null; })(),
       h('div', { style: 'height:16px' }),
       st0 ? h('div', { class: 'stack' }, h('button', { class: 'btn big block', onclick: () => exam(st0) }, icon('play', 's'), `Davom etish (${M.mmss(secsAll - (Date.now() - st0.start) / 1000)} qoldi)`),
         h('button', { class: 'btn ghost block', onclick: async () => { if (await M.confirm('Boshlangan urinish o‘chirilib, yangi imtihon boshlansinmi?', 'Yangidan boshlash', true)) { LS.del(key); exam(null); } } }, 'Yangidan boshlash'))
@@ -380,7 +382,7 @@ function renderMock(root, sec, ctx) {
     fill(root, h('div', { class: 'card center', style: 'padding:40px' }, h('span', { class: 'spin dark' }), h('p', { class: 'muted', style: 'margin-top:12px' }, 'Natija hisoblanmoqda…')));
     try {
       const r = await rpc('s_mock_submit', { p_token: tok(), p_id: p.id, p_material: ctx.mat.id, p_section: sec.id, p_answers: p.answers, p_secs: p.secs, p_map: ctx.map.id, p_step: ctx.step });
-      LS.del(pend); if (r && r.total) LS.put(lastKey, { score: r.score, total: r.total, at: new Date().toISOString() });
+      LS.del(pend); if (r && r.total) LS.put(lastKey, { score: r.score, total: r.total, at: new Date().toISOString(), map: ctx.map.id, step: ctx.step });
       /* the area split of this mock, for the Tahlil page (the server keeps the answers; this device keeps the split) */
       if (r && r.areas && ctx.who) { const k = 'mockar:' + ctx.who.id, l = LS.json(k, []).filter((x) => x.id !== p.id); l.push({ id: p.id, m: ctx.mat.id, at: r.at, areas: r.areas, codes: topicsOf(r) }); LS.put(k, l.slice(-60)); }
       if (M.mockSeen && r && r.total) M.mockSeen(ctx.who, ctx.mat.id, r.score, r.total, r.at);
@@ -388,7 +390,7 @@ function renderMock(root, sec, ctx) {
     } catch (e) {
       if (e.code === 'auth') return;   // the exam waits; it goes out after the next sign-in
       if (M.later(e)) {
-        fill(root, h('div', { class: 'card center', style: 'padding:30px 18px' }, icon('info', 'l'), h('h2', null, 'Ish saqlandi'), h('p', { class: 'muted' }, e.net ? 'Internet yo‘q. Javoblaringiz telefonda saqlandi — internet qaytgach, shu sahifani oching yoki «Qayta yuborish»ni bosing.' : 'Server hozir javob bermadi. Javoblaringiz telefonda saqlandi — birozdan so‘ng «Qayta yuborish»ni bosing.'),
+        fill(root, h('div', { class: 'card center', style: 'padding:30px 18px' }, icon('info', 'l'), h('h2', null, 'Ish saqlandi'), h('p', { class: 'muted' }, e.net ? 'Internet yo‘q. Javoblaringiz telefonda saqlandi — internet qaytgach, shu sahifani oching yoki «Qayta yuborish»ni bosing.' : e.code === 'paused' ? 'Savollar yangilanmoqda. Javoblaringiz telefonda saqlandi — ustozingiz qayta ochgach, «Qayta yuborish»ni bosing.' : 'Server hozir javob bermadi. Javoblaringiz telefonda saqlandi — birozdan so‘ng «Qayta yuborish»ni bosing.'),
           h('button', { class: 'btn', onclick: () => submit(p, true) }, icon('refresh', 's'), 'Qayta yuborish')));
         return;
       }
@@ -466,7 +468,7 @@ async function viewStep(mapId, stepStr) {
   if (!done) rpc('s_mark', { p_token: tok(), p_map: m.id, p_step: step, p_done: false, p_info: null }).catch(() => {});
   fill(main);
   const top = document.querySelector('.top'); if (top && (sec.kind === 'lesson' || sec.kind === 'cards' || sec.kind === 'exercise')) top.insertBefore(fontTools(main), top.lastChild);
-  if (mat.status === 'draft') main.append(h('div', { class: 'proof' }, icon('info'), h('div', null, sec.kind === 'lesson' ? 'Qonun matni o‘zgarishsiz. Material ustoz tekshiruvida.' : 'Bu savollar ustoz tekshiruvida.')));
+  if (mat.status === 'draft') main.append(h('div', { class: 'proof' }, icon('info'), h('div', null, M.draftSay(sec.kind === 'lesson' ? 'Qonun matni o‘zgarishsiz. Material ustoz tekshiruvida.' : 'Bu savollar ustoz tekshiruvida.'))));
   const ctx = { mode: 'student', map: m, step, mat, who: mat.who, done,
     finish: async (btn, info) => {
       M.busy(btn, true, '');

@@ -120,7 +120,7 @@ async function viewForTeachers() {
 
 /* ------------------------------------------------------------ #/oquvchilar : how to get in, what is open without an ID, the exam dates */
 async function viewForStudents() {
-  const info = S.info || {}, mats = info.materials || [], write = ask(), name = nice(info.teacher), [cab, mine] = entry('s'), inside = cab === '#/s', exam = M.examCard(), topics = mats.some((m) => m.area && !/^\d\.\d /.test(m.title));
+  const info = S.info || {}, mats = info.materials || [], write = M.many() ? null : ask(), name = M.many() ? '' : nice(info.teacher), [cab, mine] = entry('s')   /* several teachers: everybody asks the own one */, inside = cab === '#/s', exam = M.examCard(), topics = mats.some((m) => m.area && !/^\d\.\d /.test(m.title));
   const lp = blank('lp-s', `${brand()} — o‘quvchilar uchun`, [info.quiz ? ['#sinov', '1 daqiqalik sinov'] : null, exam ? ['#sana', 'Keyingi imtihon'] : null, ['#/qonunlar', 'Qonunlar'], ['#ichida', 'Platforma ichida'], ['#/ustozlar', 'Ustozlar uchun']], 's');
   const phones = h('div', { class: 'lp-phones', 'aria-hidden': 'true' }, (topics ? ['shot-mock', 'shot-home'] : ['shot-reyting', 'shot-mock']).map((x) => h('img', { src: `img/${x}.webp`, alt: '' }))); let visual = phones, quizGo = null;   // only what is there: lessons show once topics are assigned
   if (info.photo) { visual = h('div', { class: 'lp-photo' }); rpc('landing_photo').then((src) => { if (src) fill(visual, h('img', { src, alt: name ? `Ustoz ${name}` : 'Ustoz' })); else visual.replaceWith(phones); }).catch(() => visual.replaceWith(phones)); }

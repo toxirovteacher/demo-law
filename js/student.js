@@ -210,7 +210,7 @@ function mapCard(m) {
     h('div', { class: 'ban bn-' + (m.banner || 'emerald') }, h('span', { class: 'area' }, M.AREA_S[m.area]), h('span', { class: 'badge ' + bc }, bl),
       M.svgEl(`<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${M.ICONS[m.area ? 'scale' : 'clock']}</svg>`)),
     h('div', { class: 'bd' }, h('h3', null, m.title), m.note ? h('p', null, m.note) : null,
-      m.draft ? h('span', { class: 'draftnote' }, icon('info', 's'), 'Ustoz tekshiruvida') : null,
+      m.paused ? h('span', { class: 'draftnote' }, icon('clock', 's'), 'Savollar yangilanmoqda') : m.draft ? h('span', { class: 'draftnote' }, icon('info', 's'), M.draftSay('Ustoz tekshiruvida')) : null,
       h('div', { class: 'prog' + (st === 'done' ? ' gold' : '') }, h('i', { style: `width:${pct}%` })),
       h('div', { class: 'foot' }, h('small', null, `${m.done.length}/${m.steps.length} qadam · ${m.xp} XP har qadam`),
         h('span', { class: 'btn sm' + (st === 'done' ? ' gold' : '') }, st === 'new' ? 'Boshlash' : st === 'go' ? 'Davom etish' : 'Sertifikat'))));
@@ -234,7 +234,7 @@ async function viewMap(id) {
     h('h1', null, m.title), m.note ? h('p', null, m.note) : null,
     h('div', { class: 'prog' }, h('i', { style: `width:${Math.round(m.done.length / n * 100)}%` })),
     h('div', { class: 'row between', style: 'margin-top:8px' }, h('small', null, `${m.done.length}/${n} qadam`), h('small', null, `har qadam ${m.xp} XP`))),
-    m.draft ? h('div', { class: 'proof' }, icon('info'), h('div', null, 'Bu materialdagi tushuntirish va savollar ustoz tekshiruvida. Qonun matnlari o‘zgarishsiz keltirilgan.')) : null);
+    m.draft ? h('div', { class: 'proof' }, icon('info'), h('div', null, M.draftSay('Bu materialdagi tushuntirish va savollar ustoz tekshiruvida. Qonun matnlari o‘zgarishsiz keltirilgan.'))) : null);
 
   /* winding path */
   const pts = []; const GAP = 172, TOP = 80;
@@ -500,6 +500,12 @@ function calendar(days) {
 }
 
 /* ------------------------------------------------------------ profile */
+/* a request to delete the own data: a ready text for the own teacher, or for the owner of the platform when the teacher cannot be reached */
+function askDelete(me, home) {
+  const to = home.tg || (S.info && S.info.tg), ta = h('textarea', { class: 'inp', rows: '4' }, `Assalomu alaykum! Men ${me.name}, ID ${me.id}. DEMO-LAW platformasidagi barcha ma’lumotlarimni o‘chirishingizni so‘rayman.`), copy = () => M.copy(ta.value, 'Matn nusxalandi');
+  const md = M.modal({ title: 'O‘chirishni so‘rash', body: [h('p', { class: 'muted', style: 'margin-top:0' }, `Ism, javoblar va natijalaringiz butunlay o‘chiriladi. Matnni ${home.tg ? 'ustozingizga' : 'platforma egasiga'} yuboring.`), ta],
+    foot: [h('button', { class: 'btn ghost', onclick: () => md.close() }, 'Bekor qilish'), to ? h('a', { class: 'btn grow', href: 'https://t.me/' + to, target: '_blank', rel: 'noopener', onclick: copy }, icon('send', 's'), 'Nusxalab, yozish') : h('button', { class: 'btn grow', onclick: copy }, icon('copy', 's'), 'Nusxalash')] });
+}
 async function viewProfile() {
   const main = M.page({ title: 'Profil', tabs: 'student' });
   M.loading(main);
@@ -533,6 +539,8 @@ async function viewProfile() {
     h('div', { class: 'card' }, h('h3', null, 'Sozlamalar'), swRow('Ovozlar', 'sound', 'snd', (on) => { if (on) M.snd('ok'); }), swRow('Tebranish', 'vib', 'vib', (on) => { if (on) M.vib(40); }),
       h('label', { class: 'switch' }, themeSw, icon('moon'), h('span', { class: 'grow' }, 'Tungi rejim')),
       home.paper ? h('a', { class: 'btn soft block', href: '#/s/qogoz', style: 'margin-top:8px' }, icon('doc', 's'), 'Qog‘oz test natijalari') : null),
+    M.many() ? h('div', { class: 'card', id: 'myTeacher' }, me.kind === 'guest' ? null : [h('h3', null, `Ustozingiz: ${home.teacher || '—'}`), home.tg ? h('a', { class: 'btn soft block', href: 'https://t.me/' + home.tg, target: '_blank', rel: 'noopener' }, icon('send', 's'), 'Telegramda yozish') : null],
+      h('div', { class: 'row', style: 'gap:4px 18px;margin-top:8px' }, h('a', { class: 'link', href: '#/maxfiylik' }, 'Maxfiylik'), me.kind === 'guest' ? null : h('button', { class: 'link', type: 'button', id: 'askDelete', onclick: () => askDelete(me, home) }, 'Ma’lumotlarimni o‘chirishni so‘rash'))) : null,
     h('button', { class: 'btn ghost block', onclick: async () => { if (await M.confirm('Platformadan chiqilsinmi? Qayta kirish uchun ID va parolingiz kerak bo‘ladi.', 'Chiqish')) M.logoutStudent(); } }, icon('out', 's'), 'Chiqish'));
 }
 function avatarPicker(me, gifts) {
@@ -574,9 +582,12 @@ async function drawCert(m, me, teacher, num) {
   const stats = [[`${m.steps.length}`, 'qadam'], [`${m.steps.length * m.xp}`, 'XP'], [M.fmtDate(new Date()), 'sana']];
   stats.forEach(([b, s], i) => { const cx = W / 2 + (i - 1) * 420; x.fillStyle = '#0E7C5A'; x.font = SAN(800, 52); x.fillText(b, cx, 1060); x.fillStyle = '#66786F'; x.font = SAN(600, 28); x.fillText(s, cx, 1102); });
   /* signature + number */
-  x.textAlign = 'left'; x.fillStyle = '#66786F'; x.font = SAN(600, 28); x.fillText('Ustoz', 220, 1210);
+  x.textAlign = 'left'; x.fillStyle = '#66786F'; x.font = SAN(600, 28); x.fillText('Ustoz', 220, 1206);
   x.strokeStyle = '#9AA8A2'; x.lineWidth = 2; x.beginPath(); x.moveTo(220, 1268); x.lineTo(720, 1268); x.stroke();
-  x.fillStyle = '#12211B'; x.font = 'italic ' + SER(600, 46); x.fillText(teacher || '', 230, 1255);
+  x.fillStyle = '#12211B'; fs = 46; let tn = teacher || ''; x.font = 'italic ' + SER(600, fs); while (x.measureText(tn).width > 480 && fs > 30) { fs -= 2; x.font = 'italic ' + SER(600, fs); }
+  const cut = (t) => { if (x.measureText(t).width <= 480) return t; while (t && x.measureText(t + '…').width > 480) t = t.slice(0, -1); return t.trim() + '…'; };
+  if (x.measureText(tn).width <= 480) x.fillText(tn, 230, 1255);
+  else { x.font = 'italic ' + SER(600, 26); const w = tn.split(' '); let one = w.shift(); while (w.length && x.measureText(one + ' ' + w[0]).width <= 480) one += ' ' + w.shift(); x.fillText(cut(one), 230, 1236); if (w.length) x.fillText(cut(w.join(' ')), 230, 1260); }
   x.textAlign = 'right'; x.fillStyle = '#66786F'; x.font = SAN(600, 28); x.fillText('Sertifikat raqami', W - 220, 1210);
   x.fillStyle = '#0F2A21'; x.font = SAN(800, 44); x.fillText(num, W - 220, 1262);
   x.textAlign = 'center'; x.fillStyle = '#9AA8A2'; x.font = SAN(500, 24); x.fillText(M.AREA[m.area] + ' · Huquqshunoslik', W / 2, 1290);

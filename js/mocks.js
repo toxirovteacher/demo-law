@@ -39,7 +39,7 @@ M.mockStats = (d, p) => {
     return { map: m, mat: s.m, n: x ? +x[1] : i + 1, best: r ? r.b : null, last: r ? r.l : null, first: r && r.fa ? r.f : null, fa: r ? r.fa || 0 : 0, total: r ? r.t : 45, at: r ? r.at : 0, run: !!LS.json(M.exKey('mock', s.m, s.x), null), done: !!r || m.done.length > 0 };
   }).sort((a, b) => a.n - b.n);
 };
-const nextMock = (st) => st.find((x) => x.run) || st.find((x) => !x.done) || null;
+const nextMock = (st) => st.find((x) => x.run && !x.map.paused) || st.find((x) => !x.done && !x.map.paused) || null;
 const goLabel = (x) => (x.run ? `Davom ettirish: ${x.map.title}` : `Boshlash: ${x.map.title}`);
 
 /* results by exam topic: every mock scored on this device (kept at hand-in) and the topic drills */

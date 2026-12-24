@@ -8,7 +8,8 @@ const C = { W: 88, H: 128, B: 3, G: 6, PW: 210, PH: 297, P: 6 };
 C.X0 = (C.PW - (2 * C.W + C.G)) / 2; C.Y0 = (C.PH - (2 * C.H + C.G)) / 2;
 const STEPS = ['Telefon kamerasini QR kodga tuting yoki pastdagi saytni oching.',
   'ID raqamingiz bilan kiring va o‘zingiz uchun 4–8 xonali parol yarating.',
-  'Har kuni bir qadam: dars, kartochka, mashq. XP to‘plang, sertifikat oling.'];
+  'Ustoz bergan topshiriqlarni bajaring va natijangizni ko‘ring.'];
+const STEP_CODE = 'ID va kodni yozing, so‘ng o‘z parolingizni yarating.';
 const NOTE = 'Parolingizni hech kimga aytmang. Unutsangiz, ustozga ayting.';
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -65,13 +66,13 @@ function card(s, o, u) {
   const metaText = [s.group, o.teacher ? 'Ustoz: ' + o.teacher : null].filter(Boolean).join(' · ');
   const meta = metaText ? fit(metaText, golos(500), 2.5, 2.5, W - 2 * P, 1) : null;
   const metaY = b1 + (nm.lines.length - 1) * lh + 5.2;
-  const q = M.qr(o.base + '#/kirish/' + s.id, 'M');
+  const q = M.qr(o.base + (s.code ? `#/k/${s.id}/${s.code}` : '#/kirish/' + s.id), 'M'), cd = s.code;   // a new student's card signs in with the start code, once
   const T = 29, qx = W - P - T, qy = 46.5, quiet = 3, cell = T / (q.size + 2 * quiet);
-  const colW = qx - P - 3; let idMm = 10.4; while (idMm > 6 && textW(s.id, golos(800)(idMm)) + 4 * 0.9 > colW) idMm -= 0.2;
+  const colW = qx - P - 3; let idMm = cd ? 8.6 : 10.4; while (idMm > 6 && textW(s.id, golos(800)(idMm)) + 4 * 0.9 > colW) idMm -= 0.2;
   // steps
   let y = 92.4; const tx = 12.8, tw = W - P - tx, sf = golos(500)(2.45);
   const steps = STEPS.map((t, i) => {
-    const lines = wrap(t, sf, tw).slice(0, 2); const top = y;
+    const lines = wrap(cd && i === 1 ? STEP_CODE : t, sf, tw).slice(0, 2); const top = y;
     const out = `<circle cx="8.3" cy="${n2(top - 0.85)}" r="2.15" fill="url(#g${u})"/>${TXT(8.3, top, 2.3, GO(800, '#10261E', 'text-anchor="middle"'), i + 1)}`
       + lines.map((l, k) => TXT(tx, top + k * 3.25, 2.45, GO(500, '#14251E'), esc(l))).join('');
     y += lines.length * 3.25 + 1.6; return out;
@@ -90,9 +91,9 @@ ${TXT(P + 12.6, 14.5, 2.45, GO(500, '#9FD3BE'), 'Huquqshunoslik')}
 ${TXT(P, 22.4, 2.45, GO(600, '#E9C566', 'letter-spacing=".8"'), 'Shaxsiy kirish kartasi')}
 ${nm.lines.map((l, k) => TXT(P, b1 + k * lh, nm.size, 'font-family="Literata, Georgia, serif" font-weight="600" fill="#FFFFFF"', esc(l))).join('')}
 ${meta ? TXT(P, metaY, 2.5, GO(500, '#A9CFC0'), esc(meta.lines[0])) : ''}
-${TXT(P, 53.6, 2.45, GO(600, '#E9C566'), 'ID raqamingiz')}
-${TXT(P - 0.3, 66, idMm, GO(800, '#EBC768', 'letter-spacing="9"'), esc(s.id))}
-${TXT(P, 72.2, 2.3, GO(500, '#A9CFC0'), 'Kirishda shu raqamni yozasiz')}
+${TXT(P, cd ? 49 : 53.6, 2.45, GO(600, '#E9C566'), 'ID raqamingiz')}
+${TXT(P - 0.3, cd ? 58.6 : 66, idMm, GO(800, '#EBC768', 'letter-spacing="9"'), esc(s.id))}
+${cd ? TXT(P, 64.4, 2.3, GO(600, '#E9C566'), 'Birinchi kirish kodi (faqat bir marta)') + TXT(P - 0.1, 71.6, 6, GO(800, '#FFFFFF', 'letter-spacing="5"'), esc(M.fmtCode(cd))) : TXT(P, 72.2, 2.3, GO(500, '#A9CFC0'), 'Kirishda shu raqamni yozasiz')}
 <rect x="${qx}" y="${qy}" width="${T}" height="${T}" rx="2.2" fill="#FFFFFF"/>
 <rect x="${n2(qx - 0.9)}" y="${n2(qy - 0.9)}" width="${T + 1.8}" height="${T + 1.8}" rx="2.8" fill="none" stroke="url(#g${u})" stroke-width=".35"/>
 <path fill="#0F2A21" d="${M.qrPath(q, qx + quiet * cell, qy + quiet * cell, cell)}"/>
