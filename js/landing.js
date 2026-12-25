@@ -9,6 +9,7 @@ const tgUrl = M.tgUrl;
 const telUrl = (p) => 'tel:' + String(p).replace(/[^\d+]/g, '');
 /* how to reach the teacher: Telegram first, then the phone; nothing when the settings have neither */
 const ask = (t) => { const i = S.info || {}; return i.tg ? { t: t || 'Ustozga yozish', href: tgUrl(i.tg), target: '_blank', rel: 'noopener' } : i.phone ? { t: 'Qo‘ng‘iroq qilish', href: telUrl(i.phone) } : null; };
+M.askTeacher = ask; M.whoOpens = () => `platforma egasi${S.info && S.info.teacher ? ' ' + nice(S.info.teacher) : ''} ochib beradi.`;   // the link may come from a student: never "ask whoever sent it"
 const askLink = (o, cls) => h('a', { class: cls, href: o.href, target: o.target, rel: o.rel }, o.t);
 const nice = (t) => String(t || '').replace(/([oOgG])['`ʻʼ’]/g, '$1‘').replace(/['`ʼ]/g, '’');   // a name typed with the straight sign
 
@@ -90,12 +91,13 @@ async function viewFront() {
 async function viewForTeachers() {
   const info = S.info || {}, mats = info.materials || [], contacts = info.phone || info.tg || info.addr, name = nice(info.teacher);
   const lp = blank('lp-t', `${brand()} — ustozlar uchun`, [['#qogoz', 'Qog‘oz test'], ['#kabinet', 'Kabinet'], ['#materiallar', 'Materiallar'], contacts ? ['#aloqa', 'Bog‘lanish'] : null, ['#/oquvchilar', 'O‘quvchilar uchun']], 't');
-  const [cab, mine] = entry('t'), write = ask('Telegramda kabinet so‘rash'), inside = cab === '#/t';   // without a contact the first button shows how it works: a sign-in is no use to a new teacher
+  const [cab, mine] = entry('t'), write = ask('Telegramda kabinet so‘rash'), inside = cab === '#/t';   // first the sample class (demo.js), open to everybody; then how to ask for an own one
   lp.append(h('div', { class: 'lp-band' }, h('section', { class: 'lp-sec lp-hero' },
     h('div', null, h('h1', null, 'Guruhingizni huquqshunoslik imtihoniga tayyorlang'),
       h('p', { class: 'lead' }, 'Topshiriq bering, qog‘oz testni telefon bilan tekshiring, natijalarni bitta jadvalda ko‘ring.'),
-      h('div', { class: 'cta2' }, inside ? h('a', { class: 'btn big gold', href: cab }, mine) : [write ? askLink(write, 'btn big gold') : h('button', { class: 'btn big gold', type: 'button', onclick: () => toPart('qogoz') }, 'Qanday ishlashini ko‘rish'), h('a', { class: 'btn big line-w', href: cab }, 'Ustoz kabinetiga kirish')]),
-      write || inside ? null : h('p', { class: 'who' }, 'Kabinetingiz yo‘qmi? Shu havolani yuborgan ustozga yozing.'),
+      h('div', { class: 'cta2' }, inside ? h('a', { class: 'btn big gold', href: cab }, mine) : [h('a', { class: 'btn big gold', href: '#/namuna' }, 'Namuna sinfni ochish'), write ? askLink(write, 'btn big line-w') : h('a', { class: 'btn big line-w', href: cab }, 'Ustoz kabinetiga kirish')]),
+      inside ? null : h('p', { class: 'who' }, 'Ro‘yxatdan o‘tmasdan ko‘rasiz.'),
+      write || inside ? null : h('p', { class: 'who' }, 'Kabinetingiz yo‘qmi? Uni ' + M.whoOpens()),
       h('p', { class: 'who' }, 'O‘quvchimisiz? ', h('a', { href: '#/oquvchilar' }, 'O‘quvchilar sahifasi'))),
     h('div', { class: 'lp-shot', 'aria-hidden': 'true' }, h('img', { class: 'lap', src: 'img/teacher-results-d.webp', alt: '' }), h('img', { class: 'ph', src: 'img/teacher-camera-m.webp', alt: '' })))));
   lp.append(h('section', { class: 'lp-sec', id: 'qogoz' }, h('h2', null, 'Qog‘oz testni telefon tekshiradi'),
@@ -118,6 +120,13 @@ async function viewForTeachers() {
   lp.append(foot([['#/', 'Bosh sahifa'], ['#/oquvchilar', 'O‘quvchilar uchun']]));
 }
 
+/* a student sends the teachers' page to the own teacher, from the own phone: nobody's number is asked */
+async function tellTeacher() {
+  const text = 'Ustoz, huquqshunoslik imtihoniga tayyorlanish uchun sayt topdim: mock test, qog‘oz testni telefon bilan tekshirish, natijalar. Namuna sinfni ro‘yxatdan o‘tmasdan ko‘rsa bo‘ladi.', url = M.siteBase() + 'ustozlar';
+  if (navigator.share) { try { await navigator.share({ text, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  await M.copy(text + '\n' + url, 'Xabar nusxalandi. Uni ustozingizga yuboring.');
+}
+
 /* ------------------------------------------------------------ #/oquvchilar : how to get in, what is open without an ID, the exam dates */
 async function viewForStudents() {
   const info = S.info || {}, mats = info.materials || [], write = M.many() ? null : ask(), name = M.many() ? '' : nice(info.teacher), [cab, mine] = entry('s')   /* several teachers: everybody asks the own one */, inside = cab === '#/s', exam = M.examCard(), topics = mats.some((m) => m.area && !/^\d\.\d /.test(m.title));
@@ -135,7 +144,9 @@ async function viewForStudents() {
   if (exam) lp.append(h('section', { class: 'lp-sec join' }, exam));
   lp.append(h('section', { class: 'lp-sec join', id: 'materiallar' }, h('div', { class: 'mats' },
     h('article', { class: 'mat free' }, h('h3', null, 'Bepul qo‘llanma'), h('p', null, 'Imtihon formati, sertifikat darajalari va 40 ta hujjat ro‘yxati.'), h('a', { class: 'btn ghost', href: '#/qollanma' }, 'Qo‘llanmani ochish', icon('next', 's'))),
-    mockCards(mats, '45 ta savol, 90 daqiqa. Natija darhol ko‘rinadi.', () => h('a', { class: 'btn white', href: cab }, inside ? mine : 'ID bilan kirish', icon('next', 's'))))));
+    mockCards(mats, '45 ta savol, 90 daqiqa. Natija darhol ko‘rinadi.', () => h('a', { class: 'btn white', href: cab }, inside ? mine : 'ID bilan kirish', icon('next', 's'))),
+    inside || !ask() ? null : h('article', { class: 'mat' }, h('h3', null, 'Ustozingizga ayting'),   // only while a teacher who gets interested can reach the owner
+      h('button', { class: 'btn ghost', type: 'button', id: 'tellTeacher', onclick: tellTeacher }, icon('send', 's'), 'Ustozimga yuborish')))));
   lp.append(h('section', { class: 'lp-sec', id: 'ichida' }, h('h2', null, 'Platforma ichida'),
     strip(topics ? [['img/shot-map.webp', 'Xarita: darslar, kartochkalar, mashqlar'], ['img/shot-lesson.webp', 'Dars: qonunning asl matni'], ['img/shot-mock.webp', 'Mock imtihon natijasi va tahlili']]
       : [['img/shot-start.webp', 'Imtihondagidek 90 daqiqa'], ['img/shot-mock.webp', 'Natija va xatolar tahlili'], ['img/shot-reyting.webp', 'Guruhdagi o‘rningiz']])));

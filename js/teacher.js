@@ -55,7 +55,7 @@ async function viewStudents() {
     let shown = list.filter((s) => (!group || s.group === group) && (!t || s.name.toLowerCase().includes(t) || s.id.includes(t) || (s.phone || '').includes(t.replace(/\D/g, '') || '~')));
     const cmp = { name: (a, b) => a.name.localeCompare(b.name, 'uz'), xp: (a, b) => b.xp - a.xp, seen: (a, b) => (b.seen || '').localeCompare(a.seen || ''), avg: (a, b) => (b.avg ?? -1) - (a.avg ?? -1), pw: (a, b) => (a.pw - b.pw) || a.name.localeCompare(b.name, 'uz') }[sort];
     shown = shown.slice().sort(cmp); shownNow = shown;
-    fill(box, shown.length ? shown.map((s) => h('div', { class: 'srow', onclick: () => { location.hash = '#/t/oquvchi/' + s.id; } },
+    fill(box, shown.length ? shown.map((s) => h('div', { class: 'srow', onclick: () => { location.hash = M.at('#/t/oquvchi/' + s.id); } },
       M.ava(s.avatar, s.xp, 's'),
       h('div', { style: 'min-width:0' }, h('div', { class: 'nm' }, s.name, s.active ? null : h('span', { class: 'badge bad', style: 'margin-left:6px' }, 'nofaol'), s.trial ? h('span', { class: 'badge', style: 'margin-left:6px' }, 'sinov') : null),
         h('div', { class: 'meta' }, h('span', { class: 'num' }, 'ID ' + s.id), h('span', null, s.group || 'Guruhsiz'), s.pw ? h('span', { style: 'color:var(--ok)' }, icon('key', 's'), 'parol bor') : h('span', { style: 'color:var(--warn)' }, icon('key', 's'), 'parol yo‘q'),

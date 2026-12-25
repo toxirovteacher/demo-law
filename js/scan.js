@@ -14,13 +14,13 @@ const score = (test, answers, open) => { const s = { mcq: 0, open_ok: 0, a1: 0, 
   s.total = s.mcq + s.open_ok; return s; };
 const ranks = (rows) => { let last = null, r = 0; return rows.map((x, i) => { if (x.total !== last) { r = i + 1; last = x.total; } return r; }); };
 async function loadTeacher(force) {
-  if (!force && S.tests && S.students) return;
+  if (!force && !M.demo && S.tests && S.students) return;
   const [tests, students] = await Promise.all([call('t_tests'), call('t_students')]); S.tests = tests; S.students = students;
 }
-async function loadResults(id, force) { if (!force && S.results[id]) return S.results[id]; S.results[id] = await call('t_results', { p_test: id }); return S.results[id]; }
+async function loadResults(id, force) { if (!force && !M.demo && S.results[id]) return S.results[id]; S.results[id] = await call('t_results', { p_test: id }); return S.results[id]; }
 const curTest = () => { const id = LS.get('test'); return (S.tests || []).find((t) => t.id === id) || (S.tests || [])[0] || null; };
 const subnav = (cur) => h('div', { class: 'seg', style: 'margin-bottom:14px' }, [['t/qogoz', 'Natijalar'], ['t/skaner', 'Tekshirish'], ['t/testlar', 'Testlar']].map(([p, l]) => h('button', { class: cur === p ? 'on' : '', onclick: () => { location.hash = '#/' + p; } }, l)));
-const page = (cur, title) => { const main = M.page({ title, tabs: 'teacher' }); main.append(subnav(cur)); return main; };
+const page = (cur, title) => { const main = M.page({ title, tabs: 'teacher' }); if (!M.demo) main.append(subnav(cur)); return main; };
 
 /* ------------------------------------------------------------ worker + camera */
 const OMRW = {

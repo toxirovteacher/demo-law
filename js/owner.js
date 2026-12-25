@@ -99,7 +99,7 @@ M.haveLink = () => {
   return box;
 };
 const inTelegram = () => /Telegram/i.test(navigator.userAgent) || !!(window.TelegramWebview || window.TelegramWebviewProxy);
-M.telegramHint = () => (M.many() && inTelegram() ? h('div', { class: 'proof', id: 'tgHint' }, icon('info'), h('div', null, 'Siz Telegram ichidasiz. Kamera va chop etish uchun sahifani Chrome yoki Safari’da oching: yuqoridagi menyu, so‘ng «Brauzerda ochish».')) : null);
+M.telegramHint = () => (M.many() && !M.demo && inTelegram() ? h('div', { class: 'proof', id: 'tgHint' }, icon('info'), h('div', null, 'Siz Telegram ichidasiz. Kamera va chop etish uchun sahifani Chrome yoki Safari’da oching: yuqoridagi menyu, so‘ng «Brauzerda ochish».')) : null);
 async function viewHomeOf(code) {
   if (!M.many()) { location.hash = '#/t'; return; }
   code = code.toUpperCase(); if (!M.tTok()) { location.hash = '#/ustoz/' + code; return; }

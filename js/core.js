@@ -8,22 +8,27 @@ M.CFG = CFG;
 
 /* ------------------------------------------------------------------ storage (one prefix) */
 const P = 'demolaw.';
+/* the sample class (demo.js) has its own sign-in and choices, in memory only; everything else on the device stays what it is */
+const own = (k) => (M.demo && /^(t|tw|tgrp|tsort|rgrp|grp|test)$/.test(k) ? M.demo.mem : null);
 const LS = {
-  get(k) { try { return localStorage.getItem(P + k); } catch (e) { return null; } },
-  set(k, v) { try { localStorage.setItem(P + k, v); } catch (e) {} },
-  del(k) { try { localStorage.removeItem(P + k); } catch (e) {} },
-  json(k, d) { try { const v = localStorage.getItem(P + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
-  put(k, v) { try { localStorage.setItem(P + k, JSON.stringify(v)); } catch (e) {} },
+  get(k) { const m = own(k); if (m) return m.has(k) ? m.get(k) : null; try { return localStorage.getItem(P + k); } catch (e) { return null; } },
+  set(k, v) { const m = own(k); if (m) { m.set(k, String(v)); return; } try { localStorage.setItem(P + k, v); } catch (e) {} },
+  del(k) { const m = own(k); if (m) { m.delete(k); return; } try { localStorage.removeItem(P + k); } catch (e) {} },
+  json(k, d) { try { const v = LS.get(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  put(k, v) { LS.set(k, JSON.stringify(v)); },
   keys(prefix) { const out = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith(P + prefix)) out.push(k.slice(P.length)); } } catch (e) {} return out; },
 };
 M.LS = LS;
 
 /* ------------------------------------------------------------------ DOM */
+/* a page of the cabinet; inside the sample class (demo.js) the same page of the sample */
+M.at = (to) => (M.demo && typeof to === 'string' ? to.replace(/^#\/t(?=[/?]|$)/, '#/namuna') : to);
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
   if (attrs) for (const [k, v] of Object.entries(attrs)) {
     if (v == null || v === false) continue;
     if (k === 'class') el.className = v;
+    else if (k === 'href') el.setAttribute(k, M.at(v));
     else if (k === 'style') el.style.cssText = v;
     else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
     else if (k === 'value') el.value = v;
@@ -200,13 +205,17 @@ M.MSG = {
   bad_phone: 'Telefon raqami noto‘g‘ri.', id_space: 'Bo‘sh ID qolmadi.',
   blocked: 'Kabinetingiz yopilgan. Qayta ochish uchun platforma egasiga yozing.', old_link: 'Bu havola eskirgan. Platforma egasidan yangisini so‘rang.', owner_only: 'Buni faqat platforma egasi qila oladi.',
   not_checked: 'Bu material hali tekshirilmagan: o‘quvchilarga berilmaydi.', no_slip: 'Avval rozilik varaqalari imzolanganini belgilang.', no_own_id: 'ID raqamni platforma beradi: ro‘yxatda faqat ismlarni yozing.',
-  old_code: 'Karta eskirgan. Ustozdan yangi kod so‘rang.', trial_full: 'Sinov o‘quvchilari 5 tadan oshmaydi.', paused: 'Savollar yangilanmoqda. Birozdan so‘ng yana oching.',
+  old_code: 'Karta eskirgan. Ustozdan yangi kod so‘rang.', trial_full: 'Sinov o‘quvchilari 5 tadan oshmaydi.', demo: 'Bu namuna sinf: hech narsa saqlanmaydi.', paused: 'Savollar yangilanmoqda. Birozdan so‘ng yana oching.',
 };
 M.msgOf = (e) => M.MSG[e && (e.code || e.message || e)] || (e && e.message) || 'Xatolik yuz berdi.';
 
 /* ------------------------------------------------------------------ API */
-M.onAuthLost = () => {};
-M.rpc = async (fn, args = {}) => {
+M.onAuthLost = () => {}; M.DEMO = 'namuna'; M.demo = null;
+/* An answer that arrives after somebody has gone into the sample class, or out of it, belongs to a page that is no longer
+   there: it never comes back (the page that waits is gone). `keep`: the queue, which has to know what became of a sheet. */
+M.rpc = async (fn, args = {}, keep = false) => {
+  const side = M.demo, crossed = () => M.demo !== side, never = () => new Promise(() => {});
+  if (args && args.p_token === M.DEMO) return M.demoCall(fn, args);   // the sample class never reaches the server
   let r;
   try {
     const ac = typeof AbortController === 'function' ? new AbortController() : null;
@@ -215,12 +224,12 @@ M.rpc = async (fn, args = {}) => {
       r = await fetch(`${CFG.api}/rest/v1/rpc/${fn}`, { method: 'POST', signal: ac ? ac.signal : undefined,
         headers: { apikey: CFG.key, Authorization: 'Bearer ' + CFG.key, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
     } finally { clearTimeout(timer); }
-  } catch (e) { const er = new Error('net'); er.code = 'net'; er.net = true; throw er; }
-  const t = await r.text();
+  } catch (e) { const er = new Error('net'); er.code = 'net'; er.net = true; if (crossed() && !keep) return never(); throw er; }
+  const t = await r.text(); if (crossed() && !keep) return never();
   let j = null; if (t) { try { j = JSON.parse(t); } catch (e) { j = null; } }
   if (!r.ok) {
     const m = (j && j.message) || ('HTTP ' + r.status); const er = new Error(m); er.code = m; er.status = r.status; er.pg = (j && j.code) || '';
-    if (m === 'auth') M.onAuthLost(fn);
+    if (m === 'auth' && !crossed()) M.onAuthLost(fn);
     if (m === 'blocked' && location.hash.startsWith('#/t')) { M.S.tme = null; setTimeout(() => M.closedPage(), 0); }   // the class was closed while the page was open
     throw er;
   }
@@ -256,12 +265,13 @@ M.Q = {
   del(qid) { M.Q.put(M.Q.all().filter((x) => x.qid !== qid)); },
   flush() { return sending || (sending = M.Q.run().then((n) => { if (n) setTimeout(() => window.dispatchEvent(new Event('demolaw-sent')), 0); return n; }).finally(() => { sending = null; })); },
   async run() {
-    if (!M.Q.all().length) return 0;
-    if (M.tTok() && !M.S.tme && M.Q.all().some((x) => x.fn.startsWith('t_'))) { try { const w = await M.rpc('whoami', { p_token: M.tTok() }); if (w && w.role === 'teacher') M.S.tme = w; } catch (e) { /* not known yet: nothing goes out */ } }
+    if (M.demo || !M.Q.all().length) return 0;   // inside the sample class nothing is sent: it goes out after leaving it
+    if (M.tTok() && !M.S.tme && M.Q.all().some((x) => x.fn.startsWith('t_'))) { try { const w = await M.rpc('whoami', { p_token: M.tTok() }, true); if (M.demo) return 0; if (w && w.role === 'teacher') M.S.tme = w; } catch (e) { /* not known yet: nothing goes out */ } }
     let sent = 0;
     for (const it of M.Q.all()) {
+      if (M.demo) break;
       const tok = M.Q.tok(it.fn); if (it.err || !tok || it.who !== M.who(M.Q.role(it.fn))) continue;
-      try { await M.rpc(it.fn, Object.assign({}, it.args, { p_token: tok })); M.Q.del(it.qid); sent++; }
+      try { await M.rpc(it.fn, Object.assign({}, it.args, { p_token: tok }), true); M.Q.del(it.qid); sent++; }
       catch (e) {
         if (M.later(e)) { if (e.net || e.code === 'auth') break; continue; }
         /* refused for good: a sheet stays listed with the reason, the teacher decides; a pupil's repeat is dropped */
@@ -279,7 +289,7 @@ M.Q = {
   /* try now; keep it when it can go through later */
   async send(fn, args, key) {
     const who = M.who(M.Q.role(fn));   // asked first: a sign-in that ran out is forgotten right away
-    try { return { ok: true, r: await M.rpc(fn, Object.assign({}, args, { p_token: M.Q.tok(fn) })) }; }
+    try { return { ok: true, r: await M.rpc(fn, Object.assign({}, args, { p_token: M.Q.tok(fn) }), true) }; }
     catch (e) { if (M.later(e)) { M.Q.add(fn, args, key, who); return { ok: false, queued: true, net: !!e.net }; } throw e; }
   },
 };
@@ -352,7 +362,7 @@ const app = () => document.getElementById('app');
 M.page = ({ title, sub, back, tabs, cls, actions } = {}) => {
   const root = app(); root.replaceChildren();
   const top = h('header', { class: 'top' },
-    back ? h('button', { class: 'iconbtn', 'aria-label': 'Orqaga', onclick: () => { M.snd('tap'); if (typeof back === 'function') back(); else location.hash = back; } }, icon('back'))
+    back ? h('button', { class: 'iconbtn', 'aria-label': 'Orqaga', onclick: () => { M.snd('tap'); if (typeof back === 'function') back(); else location.hash = M.at(back); } }, icon('back'))
          : h('a', { class: 'logo', href: '#/', 'aria-label': 'Bosh sahifa', style: 'padding-left:4px' }, M.mark()),
     h('div', { class: 'ttl' }, title || '', sub ? h('small', null, sub) : null),
     actions || null, M.themeBtn());
@@ -373,6 +383,7 @@ M.studentTabs = () => {
 /* press feedback on phones: iOS Safari shows :active only when the page listens to touches */
 document.addEventListener('touchstart', () => {}, { passive: true });
 M.teacherNav = () => {
+  if (M.demo) return M.demoNav();
   const cur = location.hash.replace(/^#\/?/, '');
   const T = [['t', 'grid', 'Umumiy'], ['t/oquvchilar', 'users', 'O‘quvchilar'], ['t/topshiriqlar', 'layers', 'Topshiriqlar'], ['t/reyting', 'trophy', 'Reyting'],
     ['t/faollik', 'activity', 'Faollik'], ['t/mehmonlar', 'guest', 'Mehmonlar'], ['t/qogoz', 'scan', 'Qog‘oz test'], ['t/sozlamalar', 'gear', 'Sozlamalar']].filter(([p]) => p !== 't/mehmonlar' || !M.invited());
@@ -396,14 +407,17 @@ M.route = async (same) => {
   const my = ++seq;
   if (M.stopAll) M.stopAll();
   M.closeModals();
-  const path = location.hash.replace(/^#\/?/, '').replace(/\?.*$/, '');
+  let path = location.hash.replace(/^#\/?/, '').replace(/\?.*$/, '');
+  if (M.demoSwitch) M.demoSwitch(/^namuna(\/|$)/.test(path)); if (M.demo) { path = path.replace(/^namuna/, 't'); if (!M.demoHas(path)) { location.replace('#/namuna'); return; } }
   const r = ROUTES.find((x) => x.re.test(path)) || ROUTES.find((x) => x.re.test(''));   // an unknown address opens the landing page
   const args = path.match(r.re) || [];
   if (!M.S.info) { try { M.S.info = await M.rpc('app_info'); } catch (e) { M.S.info = { brand: 'DEMO-LAW', ready: true, counts: {}, materials: [] }; } }
+  if (my !== seq) return;   // somebody has gone on to another page meanwhile: this one no longer decides anything
   if (r.guard === 'teacher') {
     if (!M.tTok()) { location.hash = '#/ustoz'; return; }
     if (!M.S.tme) {
-      try { M.S.tme = await M.rpc('whoami', { p_token: M.tTok() }); } catch (e) { if (M.later(e) && e.code !== 'auth') return M.offline(); M.S.tme = null; }
+      let who = null, err = null; try { who = await M.rpc('whoami', { p_token: M.tTok() }); } catch (e) { err = e; }
+      if (my !== seq) return; if (err && M.later(err) && err.code !== 'auth') return M.offline(); M.S.tme = who;
       if (!M.S.tme || M.S.tme.role !== 'teacher') { LS.del('t'); M.S.tme = null; location.hash = '#/ustoz'; return; }
     }
     if (M.S.tme.blocked) return M.closedPage();
@@ -412,7 +426,8 @@ M.route = async (same) => {
   if (r.guard === 'student') {
     if (!M.sTok()) { location.hash = '#/kirish'; return; }
     if (!M.S.me) {
-      try { M.S.me = await M.rpc('whoami', { p_token: M.sTok() }); } catch (e) { if (M.later(e) && e.code !== 'auth') { M.S.me = LS.json('me', null); if (!M.S.me) return M.offline(); } else M.S.me = null; }
+      let who = null, err = null; try { who = await M.rpc('whoami', { p_token: M.sTok() }); } catch (e) { err = e; }
+      if (my !== seq) return; if (err && M.later(err) && err.code !== 'auth') { who = LS.json('me', null); if (!who) return M.offline(); } M.S.me = who;
       if (!M.S.me || M.S.me.role !== 'student') { LS.del('s'); M.S.me = null; location.hash = '#/kirish'; return; }
       LS.put('me', M.S.me);
       M.Q.flush();

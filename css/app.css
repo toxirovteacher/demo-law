@@ -126,6 +126,8 @@ main.narrow { max-width: 560px; } main.wide { max-width: 1180px; }
 .tnav a { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 14px; border-radius: 12px; color: var(--ink2); font-weight: 650; font-size: 14.5px; white-space: nowrap; text-decoration: none !important; }
 .tnav a .ic { width: 19px; height: 19px; } .tnav a:hover { background: var(--bg2); } .tnav a.on { background: var(--card); color: var(--brand); box-shadow: var(--shadow); }
 @media (min-width: 900px) { .tnav { justify-content: center; } }
+/* the sample class: a line above every page */
+.demobar { display: flex; align-items: center; justify-content: center; gap: 4px 14px; flex-wrap: wrap; padding: 6px 14px; background: var(--gold-t); color: var(--ink); font-size: 14.5px; line-height: 1.35; } .demobar p { margin: 0; flex: 0 1 auto; min-width: 0; } .demobar a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .fade { animation: fade .32s ease both; } @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 /* toast, modal, sheet */
