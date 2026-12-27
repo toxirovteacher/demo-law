@@ -128,7 +128,7 @@ function nextCard(d, p) {
       h('span', { class: 'dn-cov bn-' + (m.banner || 'emerald') }, icon(ic)),
       h('span', { class: 'dn-tx' }, h('b', null, m.title), h('small', null, `${i + 1}-qadam / ${m.steps.length} · ${s.t}`),
         h('span', { class: 'dn-meta' }, String(s.t).toLowerCase().startsWith(kl.toLowerCase()) ? null : h('em', null, kl), h('em', { class: 'xp' }, `+${m.xp} XP`), h('em', null, `${m.done.length}/${m.steps.length} bajarildi`))),
-      h('span', { class: 'dn-go' }, h('span', null, m.done.length ? 'Davom etish' : 'Boshlash'), icon('next', 's'))),
+      h('span', { class: 'dn-go' }, h('span', null, s.k === 'mock' && M.examWaits(s.m, s.x) ? 'Yuborish' : m.done.length ? 'Davom etish' : 'Boshlash'), icon('next', 's'))),
     lastLine);
 }
 function xatoCard() {
@@ -181,11 +181,16 @@ const tilesCard = (p) => h('section', { class: 'dsk' }, h('div', { class: 'dsk-h
 
 /* one line: the laws, with the next exam's date while there is one */
 const lawLine = () => { const e = M.examNext(); return h('a', { class: 'card row nw dpaper', href: '#/qonunlar', onclick: () => M.snd('open') }, icon('scale'), h('div', { class: 'grow' }, h('b', null, 'Imtihon uchun qonunlar'), h('div', { class: 'small muted' }, e ? `Keyingi imtihon: ${e.test}. ${e.say}.` : '40 ta hujjat, lex.uz havolalari va o‘zgargan moddalar')), icon('next')); };
+/* an exam that has not arrived: said on top, also when its map is gone. A running one only when no map leads to it any more */
+function unsentCard(d) {
+  const at = (w) => d.maps.find((m) => m.steps.some((s) => s.m === w.mt && s.x === w.x)), l = M.exams().filter((w) => w.kind !== 'run' || !at(w)); if (!l.length) return null;
+  return h('section', { class: 'card warnc', id: 'unsent' }, h('h2', null, 'Yuborilmagan imtihon'), l.map((w) => h('div', { class: 'payrow' }, h('span', null, h('b', null, w.p.t || (at(w) || {}).title || 'Mock imtihon'), h('small', null, w.kind === 'lost' ? 'U siznikimi?' : `${w.of} tadan ${w.n} ta javob, shu telefonda saqlangan`)), h('a', { class: 'btn', href: w.href }, w.kind === 'done' ? 'Yuborish' : 'Ochish'))));
+}
 async function viewHome() {
   const main = M.page({ title: S.info.brand || 'DEMO-LAW', sub: 'Huquqshunoslik', tabs: 'student' });
   M.loading(main);
   const [d, p] = await Promise.all([loadHome(true), rpc('s_profile', { p_token: tok() }).catch((e) => { if (e.code === 'auth') throw e; return null; }), M.mockFeed()]);
-  fill(main, heroCard(d),
+  fill(main, heroCard(d), unsentCard(d),
     d.maps.length ? nextCard(d, p) : h('div', { class: 'card empty' }, icon('map'), h('h3', null, 'Hali topshiriq yo‘q'), h('p', null, 'Ustoz xarita e’lon qilganda shu yerda paydo bo‘ladi.')),
     d.maps.length ? xatoCard() : null, p ? weekCard(d, p) : null, p && d.maps.length ? tilesCard(p) : null,
     lawLine(),

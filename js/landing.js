@@ -14,14 +14,16 @@ const askLink = (o, cls) => h('a', { class: cls, href: o.href, target: o.target,
 const nice = (t) => String(t || '').replace(/([oOgG])['`ʻʼ’]/g, '$1‘').replace(/['`ʼ]/g, '’');   // a name typed with the straight sign
 
 /* the button at the top: into the own cabinet when somebody is signed in, otherwise to the sign-in that fits the page ('t' teachers, 's' students) */
-const entry = (who) => (who !== 's' && M.tTok() ? ['#/t', 'Kabinetim'] : who !== 't' && M.sTok() ? ['#/s', 'Kabinetim'] : [who === 't' ? '#/ustoz' : '#/kirish', 'Kirish']);
+/* while teachers can sign up themselves most of them come with a phone number; the plain #/ustoz is the owner's own field, where their password would be wrong. A device that remembers a personal link keeps that way */
+M.teacherDoor = () => (M.sale() && !LS.get('tw') ? '#/ustoz?tel' : '#/ustoz');
+const entry = (who) => (who !== 's' && M.tTok() ? ['#/t', 'Kabinetim'] : who !== 't' && M.sTok() ? ['#/s', 'Kabinetim'] : [who === 't' ? M.teacherDoor() : '#/kirish', 'Kirish']);
 const toPart = (id) => { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: 'smooth' }); };
 function topbar(menuItems, who) {
   const [href, label] = entry(who), link = (cls, done) => ([to, text]) => h('a', { class: cls, href: to, onclick: (e) => { if (done) done(); if (to.startsWith('#') && !to.startsWith('#/')) { e.preventDefault(); toPart(to.slice(1)); } } }, text);
   const open = () => {
     const ov = h('div', { class: 'lp-menu', role: 'dialog', 'aria-label': 'Menyu' },
       h('button', { class: 'xbtn', 'aria-label': 'Yopish', onclick: () => ov.remove() }, '×'), menuItems.map(link(null, () => ov.remove())),
-      h('div', { class: 'lp-menu-cta' }, who !== 't' ? h('a', { href: '#/kirish', class: 'btn big' }, 'ID bilan kirish') : null, who !== 's' ? h('a', { href: '#/ustoz', class: 'btn big' + (who ? '' : ' ghost') }, 'Ustoz kabinetiga kirish') : null));
+      h('div', { class: 'lp-menu-cta' }, who !== 't' ? h('a', { href: '#/kirish', class: 'btn big' }, 'ID bilan kirish') : null, who !== 's' ? h('a', { href: M.teacherDoor(), class: 'btn big' + (who ? '' : ' ghost') }, 'Ustoz kabinetiga kirish') : null));
     document.body.append(ov);
   };
   return h('header', { class: 'lp-top' },
@@ -90,14 +92,14 @@ async function viewFront() {
 /* ------------------------------------------------------------ #/ustozlar : what a teacher gets, and how to ask for it */
 async function viewForTeachers() {
   const info = S.info || {}, mats = info.materials || [], contacts = info.phone || info.tg || info.addr, name = nice(info.teacher);
-  const lp = blank('lp-t', `${brand()} — ustozlar uchun`, [['#qogoz', 'Qog‘oz test'], ['#kabinet', 'Kabinet'], ['#materiallar', 'Materiallar'], contacts ? ['#aloqa', 'Bog‘lanish'] : null, ['#/oquvchilar', 'O‘quvchilar uchun']], 't');
-  const [cab, mine] = entry('t'), write = ask('Telegramda kabinet so‘rash'), inside = cab === '#/t';   // first the sample class (demo.js), open to everybody; then how to ask for an own one
+  const lp = blank('lp-t', `${brand()} — ustozlar uchun`, [['#qogoz', 'Qog‘oz test'], ['#kabinet', 'Kabinet'], ['#materiallar', 'Materiallar'], M.sale() ? ['#narx', 'Narxlar'] : null, contacts ? ['#aloqa', 'Bog‘lanish'] : null, ['#/oquvchilar', 'O‘quvchilar uchun']], 't');
+  const [cab, mine] = entry('t'), write = ask('Telegramda kabinet so‘rash'), inside = cab === '#/t', sale = M.sale();   // sale: teachers may sign up alone (plan.js). Until then first the sample class (demo.js), open to everybody; then how to ask for an own one
   lp.append(h('div', { class: 'lp-band' }, h('section', { class: 'lp-sec lp-hero' },
     h('div', null, h('h1', null, 'Guruhingizni huquqshunoslik imtihoniga tayyorlang'),
       h('p', { class: 'lead' }, 'Topshiriq bering, qog‘oz testni telefon bilan tekshiring, natijalarni bitta jadvalda ko‘ring.'),
-      h('div', { class: 'cta2' }, inside ? h('a', { class: 'btn big gold', href: cab }, mine) : [h('a', { class: 'btn big gold', href: '#/namuna' }, 'Namuna sinfni ochish'), write ? askLink(write, 'btn big line-w') : h('a', { class: 'btn big line-w', href: cab }, 'Ustoz kabinetiga kirish')]),
-      inside ? null : h('p', { class: 'who' }, 'Ro‘yxatdan o‘tmasdan ko‘rasiz.'),
-      write || inside ? null : h('p', { class: 'who' }, 'Kabinetingiz yo‘qmi? Uni ' + M.whoOpens()),
+      h('div', { class: 'cta2' }, inside ? h('a', { class: 'btn big gold', href: cab }, mine) : sale ? [h('a', { class: 'btn big gold', href: '#/boshlash' }, 'Bepul boshlash'), h('a', { class: 'btn big line-w', href: '#/namuna' }, 'Namuna sinfni ochish')] : [h('a', { class: 'btn big gold', href: '#/namuna' }, 'Namuna sinfni ochish'), write ? askLink(write, 'btn big line-w') : h('a', { class: 'btn big line-w', href: cab }, 'Ustoz kabinetiga kirish')]),
+      inside ? null : h('p', { class: 'who' }, sale ? 'Namunani ro‘yxatdan o‘tmasdan ko‘rasiz.' : 'Ro‘yxatdan o‘tmasdan ko‘rasiz.'),
+      write || inside || sale ? null : h('p', { class: 'who' }, 'Kabinetingiz yo‘qmi? Uni ' + M.whoOpens()),
       h('p', { class: 'who' }, 'O‘quvchimisiz? ', h('a', { href: '#/oquvchilar' }, 'O‘quvchilar sahifasi'))),
     h('div', { class: 'lp-shot', 'aria-hidden': 'true' }, h('img', { class: 'lap', src: 'img/teacher-results-d.webp', alt: '' }), h('img', { class: 'ph', src: 'img/teacher-camera-m.webp', alt: '' })))));
   lp.append(h('section', { class: 'lp-sec', id: 'qogoz' }, h('h2', null, 'Qog‘oz testni telefon tekshiradi'),
@@ -111,8 +113,9 @@ async function viewForTeachers() {
       h('article', { class: 'mat' }, h('h3', null, 'Imtihon uchun qonunlar'), h('p', null, '40 ta hujjat: har birining lex.uz havolasi va o‘zgargan moddalari.'), h('a', { class: 'btn ghost', href: '#/qonunlar' }, 'Ro‘yxatni ochish', icon('next', 's')))),
     areas.length ? h('div', { class: 'topics' }, areas.map(([a, l]) => h('div', null, h('h3', null, M.AREA[a]), h('ul', null, l.map((m) => h('li', null, m.title)))))) : null,
     h('p', { class: 'more' }, h('a', { href: '#/qollanma' }, 'Imtihon sanalari va formati'))));
+  if (sale) lp.append(M.priceBand());
   if (contacts) lp.append(h('section', { class: 'lp-sec', id: 'aloqa' }, h('h2', null, 'Bog‘lanish'),
-    h('p', { class: 'lead' }, info.about || (info.tg && info.phone ? 'Kabinet olish uchun yozing yoki qo‘ng‘iroq qiling.' : info.tg ? 'Kabinet olish uchun Telegramda yozing.' : info.phone ? 'Kabinet olish uchun qo‘ng‘iroq qiling.' : null)),
+    h('p', { class: 'lead' }, info.about || (sale ? 'Savolingiz bo‘lsa, yozing yoki qo‘ng‘iroq qiling.' : null) || (info.tg && info.phone ? 'Kabinet olish uchun yozing yoki qo‘ng‘iroq qiling.' : info.tg ? 'Kabinet olish uchun Telegramda yozing.' : info.phone ? 'Kabinet olish uchun qo‘ng‘iroq qiling.' : null)),
     h('div', { class: 'contacts' },
       info.tg ? h('a', { class: 'contact', href: tgUrl(info.tg), target: '_blank', rel: 'noopener' }, icon('send'), h('div', null, h('b', null, name || 'Telegram'), h('span', null, (name ? 'Telegram: @' : '@') + info.tg))) : null,
       info.phone ? h('a', { class: 'contact', href: telUrl(info.phone) }, icon('phone'), h('div', null, h('b', null, 'Telefon'), h('span', null, info.phone))) : null,

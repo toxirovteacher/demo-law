@@ -10,9 +10,11 @@ const PARTS = () => [
   ['Qayerda', 'Germaniyadagi serverda, Supabase xizmatida. Bu Singapur kompaniyasi, texnik yordami AQShdan ishlashi mumkin.'],
   ['Qancha vaqt', 'Ustozingiz yoki platforma egasi o‘chirguncha. Zaxira nusxalar 8 haftagacha saqlanadi va keyingi zaxira olinganda o‘chadi.'],
   ['Huquqlaringiz', 'Ma’lumotingizni ko‘rish, tuzatish va o‘chirishni so‘rashingiz mumkin: ustozingizga yoki platforma egasiga yozing. Profilda tayyor so‘rov bor.']];
+/* a teacher who signs up alone: docs/papers/maxfiylik-ustoz.md word for word, a draft like the offer. Shown only while the sale is open, or to a teacher who has a plan */
+const forTeachers = () => (M.sale() || M.paying() ? h('section', { class: 'card', id: 'privTeacher' }, h('h2', null, M.PAPERS.teacher.title), M.paperDraft(), M.paper(M.PAPERS.teacher, 'h3')) : null);      // docs/papers/maxfiylik-ustoz.md, in papers.js
 async function viewPrivacy() {
   const main = M.page({ title: 'Maxfiylik', back: () => (history.length > 1 ? history.back() : (location.hash = '#/')), cls: 'narrow' });
-  main.append(...[h('h1', null, 'Ma’lumotlaringiz haqida'), h('div', { class: 'card' }, PARTS().map(([t, x], i) => [h('h3', { style: i ? 'margin:18px 0 4px' : 'margin:0 0 4px' }, t), h('p', { style: 'margin:0' }, x)])),
+  main.append(...[h('h1', null, 'Ma’lumotlaringiz haqida'), h('div', { class: 'card' }, PARTS().map(([t, x], i) => [h('h3', { style: i ? 'margin:18px 0 4px' : 'margin:0 0 4px' }, t), h('p', { style: 'margin:0' }, x)])), forTeachers(),
     S.info && S.info.tg ? h('a', { class: 'btn ghost block', href: 'https://t.me/' + S.info.tg, target: '_blank', rel: 'noopener' }, icon('send', 's'), 'Platforma egasiga yozish') : null].filter(Boolean));
 }
 const line = (w) => h('i', { class: 'ln', style: `width:${w}` });

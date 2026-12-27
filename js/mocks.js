@@ -36,11 +36,11 @@ M.mockStats = (d, p) => {
   ((p && p.attempts) || []).filter((a) => a.kind === 'mock').forEach((a) => M.mockSeen(d.me, a.material, a.score, a.total, a.at));
   const best = LS.json(bk(d.me.id), {});
   return M.mockMaps(d).map((m, i) => { const s = m.steps[0], r = best[s.m], x = /(\d{1,3})\s*$/.exec(m.title);
-    return { map: m, mat: s.m, n: x ? +x[1] : i + 1, best: r ? r.b : null, last: r ? r.l : null, first: r && r.fa ? r.f : null, fa: r ? r.fa || 0 : 0, total: r ? r.t : 45, at: r ? r.at : 0, run: !!LS.json(M.exKey('mock', s.m, s.x), null), done: !!r || m.done.length > 0 };
+    return { map: m, mat: s.m, n: x ? +x[1] : i + 1, best: r ? r.b : null, last: r ? r.l : null, first: r && r.fa ? r.f : null, fa: r ? r.fa || 0 : 0, total: r ? r.t : 45, at: r ? r.at : 0, run: !!LS.json(M.exKey('mock', s.m, s.x), null) && !M.examWaits(s.m, s.x), wait: M.examWaits(s.m, s.x), done: !!r || m.done.length > 0 };
   }).sort((a, b) => a.n - b.n);
 };
-const nextMock = (st) => st.find((x) => x.run && !x.map.paused) || st.find((x) => !x.done && !x.map.paused) || null;
-const goLabel = (x) => (x.run ? `Davom ettirish: ${x.map.title}` : `Boshlash: ${x.map.title}`);
+const nextMock = (st) => st.find((x) => x.wait && !x.map.paused) || st.find((x) => x.run && !x.map.paused) || st.find((x) => !x.done && !x.map.paused) || null;
+const goLabel = (x) => (x.wait ? `Yuborish: ${x.map.title}` : x.run ? `Davom ettirish: ${x.map.title}` : `Boshlash: ${x.map.title}`);
 
 /* results by exam topic: every mock scored on this device (kept at hand-in) and the topic drills */
 M.topicStats = (p) => {
@@ -65,7 +65,7 @@ M.mockHome = (d, p) => {
   return h('section', { class: 'card mhome' },
     h('div', { class: 'dsk-h' }, h('h2', null, 'Mock imtihonlar'), h('a', { href: '#/s/mocklar' }, 'Hammasini ko‘rish', icon('next', 's'))),
     h('a', { class: 'mh-sheet', href: '#/s/mocklar', 'aria-label': `${st.length} ta mock, ${taken.length} tasi topshirilgan`, onclick: () => M.snd('open') },
-      st.map((x) => h('i', { class: x.best != null ? tone(pct(x.best, x.total)) : x.done ? 'g' : x.run ? 'run' : '' }, x.n))),
+      st.map((x) => h('i', { class: x.best != null ? tone(pct(x.best, x.total)) : x.done ? 'g' : x.run || x.wait ? 'run' : '' }, x.n))),
     h('p', { class: 'mh-n' }, h('b', null, `${taken.length}/${st.length}`), ' topshirildi', best ? [' · eng yaxshi natija ', h('b', null, `${best}/45`)] : null),
     nx ? h('a', { class: 'btn big block', href: `#/s/o/${nx.map.id}/0`, onclick: () => M.snd('open') }, icon('play', 's'), goLabel(nx)) : null);
 };
@@ -81,9 +81,9 @@ M.drillHome = (d, p) => {
 
 /* ------------------------------------------------------------ hub */
 const bubble = (x) => { const pc = x.best == null ? 0 : pct(x.best, x.total);
-  return h('a', { class: 'mb' + (x.best != null ? ' ' + tone(pc) : x.done ? ' g' : '') + (x.run ? ' run' : ''), href: `#/s/o/${x.map.id}/0`, onclick: () => M.snd('open'),
-    'aria-label': `${x.map.title}: ${x.run ? 'boshlangan' : x.best != null ? `eng yaxshi natija ${x.best}/${x.total}` : x.done ? 'topshirilgan' : 'hali ishlanmagan'}` },
-    h('span', { style: `--p:${x.best != null ? pc : x.done ? 100 : 0}` }, h('b', null, x.n)), h('small', null, x.run ? 'davom' : x.best != null ? x.best : '')); };
+  return h('a', { class: 'mb' + (x.best != null ? ' ' + tone(pc) : x.done ? ' g' : '') + (x.run || x.wait ? ' run' : ''), href: `#/s/o/${x.map.id}/0`, onclick: () => M.snd('open'),
+    'aria-label': `${x.map.title}: ${x.wait ? 'yuborilmagan' : x.run ? 'boshlangan' : x.best != null ? `eng yaxshi natija ${x.best}/${x.total}` : x.done ? 'topshirilgan' : 'hali ishlanmagan'}` },
+    h('span', { style: `--p:${x.best != null ? pc : x.done ? 100 : 0}` }, h('b', null, x.n)), h('small', null, x.wait ? 'yuboring' : x.run ? 'davom' : x.best != null ? x.best : '')); };
 async function viewMocks() {
   const main = M.page({ title: 'Mock imtihonlar', sub: '45 topshiriq · 90 daqiqa', back: '#/s', tabs: 'student' });
   M.loading(main);

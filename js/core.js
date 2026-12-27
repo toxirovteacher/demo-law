@@ -170,10 +170,11 @@ M.modal = ({ title, body, foot, full, onClose, cls, sheet }) => {
 };
 M.closeModals = () => openModals.slice().forEach((m) => m.close());
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && openModals.length) openModals[openModals.length - 1].close(); });
+/* the left button only closes the window. When the right one says «cancel», the left one may not say the same word */
 M.confirm = (text, yes = 'Ha', danger = false, title = 'Tasdiqlang') => new Promise((res) => {
   let done = false;
   const m = M.modal({ title, body: h('p', { style: 'margin:4px 0 8px;font-size:16px' }, text),
-    foot: [h('button', { class: 'btn ghost grow', onclick: () => { done = true; m.close(); res(false); } }, 'Bekor qilish'),
+    foot: [h('button', { class: 'btn ghost grow', onclick: () => { done = true; m.close(); res(false); } }, /bekor qilish$/i.test(yes) ? 'Yopish' : 'Bekor qilish'),
            h('button', { class: 'btn grow ' + (danger ? 'danger' : ''), onclick: () => { done = true; m.close(); res(true); } }, yes)],
     onClose: () => { if (!done) res(false); } });
 });
@@ -206,8 +207,19 @@ M.MSG = {
   blocked: 'Kabinetingiz yopilgan. Qayta ochish uchun platforma egasiga yozing.', old_link: 'Bu havola eskirgan. Platforma egasidan yangisini so‘rang.', owner_only: 'Buni faqat platforma egasi qila oladi.',
   not_checked: 'Bu material hali tekshirilmagan: o‘quvchilarga berilmaydi.', no_slip: 'Avval rozilik varaqalari imzolanganini belgilang.', no_own_id: 'ID raqamni platforma beradi: ro‘yxatda faqat ismlarni yozing.',
   old_code: 'Karta eskirgan. Ustozdan yangi kod so‘rang.', trial_full: 'Sinov o‘quvchilari 5 tadan oshmaydi.', demo: 'Bu namuna sinf: hech narsa saqlanmaydi.', paused: 'Savollar yangilanmoqda. Birozdan so‘ng yana oching.',
+  /* plans and payment (addition 008) */
+  read_only: 'Muddat tugagan: kabinet faqat o‘qish uchun ochiq.', plan_full: 'O‘quvchilar soni chegaraga yetdi.', not_in_trial: 'Bu material sinovga kirmaydi. U obuna bilan ochiladi.', shut: 'Bu topshiriq hozir yopiq. Ustozingizdan so‘rang.',
+  closed: 'Hozir bu yopiq.', plan_small: 'Bu tarif faol o‘quvchilaringiz soniga yetmaydi.', too_early: 'Hozir to‘lash erta: muddat tugashiga 7 kun qolganda oching.', order_busy: 'To‘lov hozir o‘tkazilmoqda. Bir necha daqiqadan keyin qayta urinib ko‘ring.',
+  busy: 'So‘rovlar juda ko‘p. Keyinroq urinib ko‘ring.', free: 'Kabinet bepul: to‘lov kerak emas.', code_old: 'Kod eskirgan. Yangisini oling.', no_offer: 'Davom etish uchun belgi qo‘ying.', phone_taken: 'Bu raqam bilan kabinet bor.', tg_taken: 'Bu Telegram hisobi boshqa kabinetga ulangan.',
+  no_seller: 'Avval sotuvchi nomini yozing.', receipt_used: 'Bu chek raqami oldin yozilgan.', bad_amount: 'Summa buyurtmanikiga to‘g‘ri kelmaydi.', bad_date: 'Sanani tekshiring.', bad_receipt: 'Chek raqamini yozing: 3–60 belgi.', bad_reason: 'Sababni yozing: kamida 3 belgi.',
+  ask_owner: 'Qolgan kunlaringiz hisobini sotuvchi bilan kelishing.', later_first: 'Avval keyingi to‘lovni bekor qiling yoki qaytaring: u shu to‘lovga suyangan.', order_said: 'Oldingi buyurtmaga «To‘ladim» degansiz. To‘lamagan bo‘lsangiz, avval «Hali to‘lamadim»ni bosing.',
+  expired: 'Buyurtma muddati tugadi. To‘lamagan bo‘lsangiz, tarifni qaytadan tanlang. To‘lab bo‘lgan bo‘lsangiz, chekni sotuvchiga yuboring.',
+  no_version: 'Avval «Oferta tahriri»ni yozing: ustozlar aynan shu tahrirni qabul qiladi.', bad_password: 'Parol noto‘g‘ri.',
+  bad_url: 'Havola https:// bilan boshlansin. Click havolasida faqat service_id va merchant_id bo‘lsin.',
 };
-M.msgOf = (e) => M.MSG[e && (e.code || e.message || e)] || (e && e.message) || 'Xatolik yuz berdi.';
+/* a student never reads about plans: the teacher's class has run out, for the student the work is just closed */
+const mild = (c) => ((c === 'read_only' || c === 'plan_full') && !/^#\/(t([/?]|$)|namuna)/.test(location.hash) ? 'shut' : c);
+M.msgOf = (e) => M.MSG[mild(e && (e.code || e.message || e))] || (e && e.message) || 'Xatolik yuz berdi.';
 
 /* ------------------------------------------------------------------ API */
 M.onAuthLost = () => {}; M.DEMO = 'namuna'; M.demo = null;
@@ -249,11 +261,11 @@ M.exKey = (kind, ...rest) => [kind, M.meId() || '?', ...rest].join(':');   // 'm
 M.revKey = (id) => `review:${M.who('t') || 't'}:${id}`;
 /* another person on this device: nothing of the last one stays in memory */
 M.forget = () => { const S = M.S; S.home = null; S.addKeep = null; S.students = S.tests = null; S.results = {}; S.mat = {}; for (const k of ['tgrp', 'tsort', 'rgrp', 'grp', 'test']) LS.del(k); };
-/* not a refusal: no connection, a slow or busy server, a sign-in that ran out, material that is paused. The same thing sent later will go through. */
+/* not a refusal: no connection, a slow or busy server, a sign-in that ran out, material that is paused, a class that has to be paid. The same thing sent later will go through. */
 /* what a student reads on material nobody has approved: in the owner's class the teacher checks it, in other classes a lawyer has to */
 M.UNCHECKED = 'Savollar hali huquqshunos tomonidan tasdiqlanmagan';
 M.draftSay = (own) => (M.S.home && M.S.home.invited ? M.UNCHECKED : own);
-M.later = (e) => !!e && (e.net || e.code === 'auth' || e.code === 'locked' || e.code === 'paused' || e.status >= 500 || e.status === 408 || e.status === 429 || e.pg === '57014' || /^PGRST/.test(e.pg || ''));
+M.later = (e) => !!e && (e.net || e.code === 'auth' || e.code === 'locked' || e.code === 'paused' || e.code === 'read_only' || e.code === 'plan_full' || e.status >= 500 || e.status === 408 || e.status === 429 || e.pg === '57014' || /^PGRST/.test(e.pg || ''));
 
 /* results queue: stored until the server confirms (attempts, mock papers, scanned sheets) */
 let sending = null;
@@ -290,15 +302,16 @@ M.Q = {
   async send(fn, args, key) {
     const who = M.who(M.Q.role(fn));   // asked first: a sign-in that ran out is forgotten right away
     try { return { ok: true, r: await M.rpc(fn, Object.assign({}, args, { p_token: M.Q.tok(fn) }), true) }; }
-    catch (e) { if (M.later(e)) { M.Q.add(fn, args, key, who); return { ok: false, queued: true, net: !!e.net }; } throw e; }
+    catch (e) { if (M.later(e)) { M.Q.add(fn, args, key, who); return { ok: false, queued: true, net: !!e.net, code: e.code }; } throw e; }
   },
 };
-M.notSent = (out, where) => `${out.net ? 'Internet yo‘q' : 'Hozir yuborilmadi'} — natija ${where || ''}saqlandi, keyin yuboriladi.`;
+M.notSent = (out, where) => (mild(out.code) === 'read_only' ? `Muddat tugagan: natija ${where || ''}saqlandi, to‘lovdan keyin yuboriladi.` : `${out.net ? 'Internet yo‘q' : 'Hozir yuborilmadi'} — natija ${where || ''}saqlandi, keyin yuboriladi.`);
 /* once per device: things stored before they carried an owner */
 (function () {
   if (LS.get('dev') === '2') return;
   const me = M.sTok() ? M.meId() : '', old = (p) => LS.keys(p).filter((k) => !/^\w+:([1-9]\d{4}|\?|t(:\d+)?):/.test(k)), move = (k, to) => { const v = LS.get(k); LS.del(k); if (to && v != null) LS.set(to, v); };
   M.Q.put(M.Q.all().map((x) => Object.assign({ qid: M.uuid() }, x, { who: x.who || (x.fn.startsWith('t_') ? 't' : me ? 's:' + me : '?') })));
+  if (!me) for (const k of old('mock:')) { const r = LS.json(k, null), to = 'mockpend:?' + k.slice(4); if (r && r.start && (r.answers || []).some((x) => String(x || '').trim()) && !LS.get(to) && !LS.get('mockpend' + k.slice(4))) LS.put(to, { id: r.id, answers: r.answers, secs: 5400 }); }      // begun, nobody signed in: kept as finished, its student is asked too
   for (const p of ['mock:', 'mocklast:', 'open:']) for (const k of old(p)) move(k, me ? p + me + k.slice(p.length - 1) : null);
   for (const k of old('mockpend:')) move(k, 'mockpend:?' + k.slice(8));   // a finished exam: its student is asked
   for (const k of old('review:')) move(k, 'review:t' + k.slice(6));
@@ -368,7 +381,7 @@ M.page = ({ title, sub, back, tabs, cls, actions } = {}) => {
     actions || null, M.themeBtn());
   const main = h('main', { class: (cls || '') + (tabs === 'student' ? ' withtabs' : '') + ' fade', id: 'main' });
   root.append(top);
-  if (tabs === 'teacher') root.append(M.teacherNav());
+  if (tabs === 'teacher') { root.append(M.teacherNav()); const line = M.planBar && M.planBar(); if (line) root.append(line); }
   root.append(main);
   if (tabs === 'student') root.append(M.studentTabs());
   return main;
@@ -387,7 +400,7 @@ M.teacherNav = () => {
   const cur = location.hash.replace(/^#\/?/, '');
   const T = [['t', 'grid', 'Umumiy'], ['t/oquvchilar', 'users', 'O‘quvchilar'], ['t/topshiriqlar', 'layers', 'Topshiriqlar'], ['t/reyting', 'trophy', 'Reyting'],
     ['t/faollik', 'activity', 'Faollik'], ['t/mehmonlar', 'guest', 'Mehmonlar'], ['t/qogoz', 'scan', 'Qog‘oz test'], ['t/sozlamalar', 'gear', 'Sozlamalar']].filter(([p]) => p !== 't/mehmonlar' || !M.invited());
-  const on = (p) => (p === 't' ? cur === 't' || cur.startsWith('t/k/') : cur === p || cur.startsWith(p + '/') || (p === 't/oquvchilar' && cur.startsWith('t/oquvchi/')) || (p === 't/topshiriqlar' && cur.startsWith('t/material/')) || (p === 't/sozlamalar' && cur.startsWith('t/ustozlar')) || (p === 't/qogoz' && /^t\/(skaner|natijalar|testlar)/.test(cur)));
+  const on = (p) => (p === 't' ? cur === 't' || cur.startsWith('t/k/') : cur === p || cur.startsWith(p + '/') || (p === 't/oquvchilar' && cur.startsWith('t/oquvchi/')) || (p === 't/topshiriqlar' && cur.startsWith('t/material/')) || (p === 't/sozlamalar' && /^t\/(ustozlar|obuna|savdo)/.test(cur)) || (p === 't/qogoz' && /^t\/(skaner|natijalar|testlar)/.test(cur)));
   const nav = h('nav', { class: 'tnav', 'aria-label': 'Kabinet bo‘limlari' }, T.map(([p, ic, l]) => h('a', { href: '#/' + p, class: on(p) ? 'on' : '' }, icon(ic), l)));
   setTimeout(() => { const a = nav.querySelector('.on'); if (a && a.scrollIntoView) a.scrollIntoView({ inline: 'center', block: 'nearest' }); }, 0);
   return nav;

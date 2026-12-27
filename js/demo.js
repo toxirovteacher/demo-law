@@ -85,7 +85,7 @@ M.demoNav = () => {
 };
 
 /* the first page of the sample: where to look, and how to get an own class */
-const how = () => { const w = M.askTeacher('Telegramda kabinet so‘rash'); return w ? h('a', { class: 'btn block', href: w.href, target: w.target, rel: w.rel }, w.t) : h('p', { class: 'muted', style: 'margin-bottom:0' }, 'Kabinetni ' + M.whoOpens()); };
+const how = () => { const w = M.askTeacher('Telegramda kabinet so‘rash'); return M.sale() ? h('a', { class: 'btn block', href: '#/boshlash' }, 'Bepul boshlash') : w ? h('a', { class: 'btn block', href: w.href, target: w.target, rel: w.rel }, w.t) : h('p', { class: 'muted', style: 'margin-bottom:0' }, 'Kabinetni ' + M.whoOpens()); };
 const start = M.startCard; M.startCard = (o) => (M.demo ? tour() : start(o));
 const tour = () => h('section', { class: 'card', id: 'demoTour' }, h('h2', null, 'Nimani ko‘rish mumkin'), h('ol', { class: 'steps3' }, [['O‘quvchining har bir javobi', 'oquvchi/10002'], ['Qog‘oz test natijalari jadvali', 'qogoz'], ['Guruh reytingi', 'reyting']].map(([t, to], i) => h('li', null, h('a', { href: '#/namuna/' + to }, h('i', null, 'ABC'[i]), h('span', null, h('b', null, t)), icon('next', 's'))))), h('div', { style: 'margin-top:14px' }, how()));
 

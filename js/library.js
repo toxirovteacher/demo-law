@@ -83,9 +83,11 @@ async function approve(mt) {
 async function setOpen(ids, on, draft) { await call('o_material_open', { p_ids: ids, p_on: on, p_draft: draft }); }
 function switches(mt) {
   if (!M.many() || M.invited() || mt.role !== 'study') return null;
-  const box = h('div', { class: 'card', id: 'forOthers' }), save = async (on, draft) => { try { await setOpen([mt.id], on, draft); if (on != null) mt.open = on; if (draft != null) mt.give_draft = draft; M.toast('Saqlandi', 'ok'); } catch (e) { M.toast(M.msgOf(e), 'bad'); } draw(); };
+  const box = h('div', { class: 'card', id: 'forOthers' }), save = async (on, draft) => { try { await setOpen([mt.id], on, draft); if (on != null) mt.open = on; if (draft != null) mt.give_draft = draft; M.toast('Saqlandi', 'ok'); } catch (e) { M.toast(M.msgOf(e), 'bad'); } draw(); },
+    trial = async (on) => { try { await call('o_trial', { p_ids: [mt.id], p_on: on }); mt.trial = on; M.toast('Saqlandi', 'ok'); } catch (e) { M.toast(M.msgOf(e), 'bad'); } draw(); };      // addition 008: what a new teacher gets in the 14 free days
   const draw = () => fill(box, h('label', { class: 'switch' }, h('input', { type: 'checkbox', id: 'swOpen', checked: mt.open, onchange: (e) => save(e.target.checked, null) }), h('span', null, h('b', null, 'Boshqa ustozlarga ochiq'), h('span', { class: 'small muted', style: 'display:block' }, 'Ular ko‘radi, tekshiradi va chop etadi.'))),
-    mt.open && mt.status === 'draft' ? h('label', { class: 'switch' }, h('input', { type: 'checkbox', id: 'swDraft', checked: mt.give_draft, onchange: (e) => save(null, e.target.checked) }), h('span', null, h('b', null, 'Tasdiqlanmasdan ham berishlari mumkin'), h('span', { class: 'small muted', style: 'display:block' }, `O‘quvchilari «${M.UNCHECKED}» yozuvini ko‘radi.`))) : null);
+    mt.open && mt.status === 'draft' ? h('label', { class: 'switch' }, h('input', { type: 'checkbox', id: 'swDraft', checked: mt.give_draft, onchange: (e) => save(null, e.target.checked) }), h('span', null, h('b', null, 'Tasdiqlanmasdan ham berishlari mumkin'), h('span', { class: 'small muted', style: 'display:block' }, `O‘quvchilari «${M.UNCHECKED}» yozuvini ko‘radi.`))) : null,
+    S.info.v >= 8 && mt.open ? h('label', { class: 'switch' }, h('input', { type: 'checkbox', id: 'swTrial', checked: mt.trial, onchange: (e) => trial(e.target.checked) }), h('span', null, h('b', null, 'Sinovda'), h('span', { class: 'small muted', style: 'display:block' }, '14 kunlik bepul sinovda ham ochiq.'))) : null);
   draw(); return box;
 }
 function openMany(parts) {
@@ -105,8 +107,8 @@ async function viewLibrary() {
   const main = M.page({ title: 'Topshiriqlar', tabs: 'teacher', cls: 'wide' });
   M.loading(main);
   const [mats, maps, students] = await Promise.all([call('t_materials'), call('t_maps'), S.students ? Promise.resolve(S.students) : call('t_students')]);
-  S.students = students;
-  const groups = M.groupsOf(students), study = mats.filter((m) => m.role === 'study'), landing = M.invited() ? [] : mats.filter((m) => m.role === 'landing');
+  S.students = students; if (M.invited()) await M.planReady();
+  const ro = M.readOnly(), groups = M.groupsOf(students), study = mats.filter((m) => m.role === 'study'), landing = M.invited() ? [] : mats.filter((m) => m.role === 'landing');
   const all = study.filter(isMock).sort((a, b) => noOf(a.title) - noOf(b.title)), mocks = all.length >= MANY ? all : [], drills = study.filter(isDrill).sort((a, b) => a.id.localeCompare(b.id)), rest = study.filter((m) => !mocks.includes(m) && !drills.includes(m));
   const pub = (mt) => { const m = mapOf(maps, mt); return !!m && !m.hidden; }, okN = (l) => l.filter((m) => m.status === 'approved').length, pubN = (l) => l.filter(pub).length;
   const libCard = (mt) => h('div', { class: 'libcard' },
@@ -121,14 +123,17 @@ async function viewLibrary() {
     h('div', { style: 'min-width:0' }, h('div', { class: 'row', style: 'gap:6px;margin-bottom:4px' }, m.hidden ? h('span', { class: 'badge bad' }, 'yashirin') : h('span', { class: 'badge done' }, 'ko‘rinadi'),
         m.everyone ? h('span', { class: 'badge new' }, ALL()) : null, m.groups.map((g) => h('span', { class: 'badge' }, g || 'Guruhsiz'))),
       h('h3', null, m.title), h('div', { class: 'small muted' }, `${m.steps.length} qadam × ${m.xp} XP · ${m.started} boshlagan · ${m.finished} tugatgan · ${M.fmtDate(m.created)}`)),
-    h('div', { class: 'acts' }, h('button', { class: 'btn sm ghost', onclick: () => mapEditor(study.filter((mt) => gives(mt) || m.steps.some((st) => st.m === mt.id)), groups, m) }, icon('pen', 's'), 'Tahrirlash'),
-      h('button', { class: 'btn sm soft', onclick: async () => { try { await call('t_map_hide', { p_id: m.id, p_hidden: !m.hidden }); M.toast(m.hidden ? 'Xarita ko‘rinadi' : 'Xarita yashirildi', 'ok'); M.route(true); } catch (e) { M.toast(M.msgOf(e), 'bad'); } } }, icon(m.hidden ? 'eye' : 'eyeoff', 's'), m.hidden ? 'Ko‘rsatish' : 'Yashirish'),
+    h('div', { class: 'acts' }, ro ? null : h('button', { class: 'btn sm ghost', onclick: () => mapEditor(study.filter((mt) => gives(mt) || m.steps.some((st) => st.m === mt.id)), groups, m) }, icon('pen', 's'), 'Tahrirlash'),
+      ro && m.hidden ? null : h('button', { class: 'btn sm soft', onclick: async () => { try { await call('t_map_hide', { p_id: m.id, p_hidden: !m.hidden }); M.toast(m.hidden ? 'Xarita ko‘rinadi' : 'Xarita yashirildi', 'ok'); M.route(true); } catch (e) { M.toast(M.msgOf(e), 'bad'); } } }, icon(m.hidden ? 'eye' : 'eyeoff', 's'), m.hidden ? 'Ko‘rsatish' : 'Yashirish'),
       h('button', { class: 'btn sm danger soft', onclick: async () => {
         if (!(await M.confirm(`«${m.title}» xaritasi o‘chirilsinmi? O‘quvchilarning bu xaritadagi qadamlari va XP si ham o‘chadi. Mashq natijalari profilda qoladi.`, 'O‘chirish', true))) return;
         try { await call('t_map_delete', { p_id: m.id }); M.toast('Xarita o‘chirildi', 'ok'); M.route(true); } catch (e) { M.toast(M.msgOf(e), 'bad'); } } }, icon('trash', 's'), 'O‘chirish')));
   const isMockMap = (m) => mocks.length > 0 && m.area === 0 && m.steps.length === 1 && m.steps[0].k === 'mock', isDrillMap = (m) => m.steps.length > 0 && m.steps.every((s) => codeOf(s.m));
   const fold = (title, list) => (list.length ? h('details', { class: 'mapgrp' }, h('summary', null, title, ' ', h('span', { class: 'badge' }, list.length)), list.map(mapRow)) : null);
   const mm = maps.filter(isMockMap).sort((a, b) => noOf(a.title) - noOf(b.title)), dm = maps.filter(isDrillMap), om = maps.filter((m) => !mm.includes(m) && !dm.includes(m));
+  /* read only: the names of what a plan opens, and the maps that are there */
+  if (ro) { fill(main, M.shutCard(), h('section', { class: 'card', id: 'roTitles' }, h('h2', null, 'Obuna bilan ochiladi'), h('p', { class: 'muted' }, [all.length ? `${all.length} ta mock test` : null, drills.length ? `${drills.length} ta mavzu mashqi` : null].filter(Boolean).join(', ')), h('ul', { class: 'names' }, study.map((m) => h('li', null, m.title)))),
+    maps.length ? [h('div', { class: 'sec-h' }, h('h2', null, 'E’lon qilingan xaritalar'), h('span', null, `${maps.length} ta`)), maps.map(mapRow)] : null); return; }
   fill(main, M.many() && !M.invited() ? h('p', { style: 'margin:0 0 12px' }, h('button', { class: 'btn ghost', id: 'openMany', onclick: () => openMany([['Mock imtihonlar', all], ['Mavzu mashqlari', drills], ['Darslar', study.filter((m) => !all.includes(m) && !drills.includes(m))]]) }, icon('users', 's'), 'Boshqa ustozlarga ochish')) : null,
     mocks.length ? h('section', { class: 'card', id: 'mockLib' }, h('div', { class: 'dsk-h' }, h('h2', null, 'Mock imtihonlar'), h('span', { class: 'small muted' }, `${mocks.length} ta`)),
       h('div', { class: 'tgrid' }, mocks.map((mt) => { const p = pub(mt), a = mt.status === 'approved'; return h('a', { class: 'tmb' + (p ? ' pub' : '') + (a ? ' ok' : '') + (gives(mt) ? '' : ' off'), href: '#/t/material/' + mt.id, 'aria-label': `${mt.title}: ${p ? 'e’lon qilingan' : 'e’lon qilinmagan'}, ${a ? 'tasdiqlangan' : 'tekshirilmagan'}${gives(mt) ? '' : ', berilmaydi'}` }, h('b', null, noOf(mt.title) || '•'), a ? icon('check', 's') : null); })),
@@ -192,7 +197,7 @@ function mapEditor(study, groups, m) {
 async function viewMaterial(id, secId) {
   const main = M.page({ title: 'Ko‘rib chiqish', back: secId ? '#/t/material/' + id : '#/t/topshiriqlar', tabs: 'teacher', cls: 'player' });
   M.loading(main);
-  const mt = await call('t_material', { p_id: id });
+  let mt; try { mt = await call('t_material', { p_id: id }); } catch (e) { const no = M.invited() && M.planStop(e); if (!no) throw e; fill(main, no); return; }
   const secs = mt.content.sections;
   if (mt.role === 'study' && secs.length === 1 && secs[0].kind === 'mock') return mockPage(main, mt, secs[0]);
   if (secId) {

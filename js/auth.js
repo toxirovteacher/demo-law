@@ -28,7 +28,7 @@ async function viewStudentLogin(qrId, qrCode) {
   main.append(h('div', { class: 'auth' },
     h('div', { class: 'hello' }, M.mark(), h('h1', null, 'Platformaga kirish'), h('p', null, 'Ustoz bergan ID bilan kiring.')),
     tabs.length > 1 ? seg : null, h('div', { style: 'height:14px' }), box,
-    h('p', { class: 'center small muted', style: 'margin-top:26px' }, 'Ustozmisiz? ', h('a', { href: '#/ustoz' }, 'Ustoz kabineti'))));
+    h('p', { class: 'center small muted', style: 'margin-top:26px' }, 'Ustozmisiz? ', h('a', { href: M.teacherDoor() }, 'Ustoz kabineti'))));
 
   function stepId(prefill, auto) {
     const id = h('input', { class: 'inp big', inputmode: 'numeric', autocomplete: 'username', maxlength: '5', placeholder: '12345', id: 'sid', 'aria-label': 'ID', value: prefill || LS.get('lastid') || '' });
@@ -147,7 +147,7 @@ async function viewTeacherLogin() {
   if (M.tTok()) { location.hash = '#/t'; return; }
   try { S.info = await rpc('app_info'); } catch (e) {}
   const info = S.info || {};
-  if (!info.setup && await M.knownDoor()) return;
+  if (!info.setup && !/\?tel\b/.test(location.hash) && await M.knownDoor()) return;      // ?tel: somebody comes with a phone number, whoever used this device before
   const main = M.page({ title: 'Ustoz kabineti', back: '#/ustozlar', cls: 'narrow' });
   const err = h('div', { class: 'err', role: 'alert' });
   const done = (r) => M.teacherIn(r);
@@ -168,14 +168,20 @@ async function viewTeacherLogin() {
   }
   const pw = M.pwField({ id: 'tPw', autocomplete: 'current-password', placeholder: 'Parol' });
   const go = h('button', { class: 'btn block big', type: 'submit', id: 'tGo' }, 'Kirish');
-  main.append(h('div', { class: 'auth' }, h('div', { class: 'hello' }, M.mark(), h('h1', null, 'Ustoz kabineti'), h('p', null, info.teacher ? `Xush kelibsiz, ${info.teacher}.` : 'Parolingiz bilan kiring.')),
-    h('form', { class: 'card', onsubmit: async (e) => {
+  const tel = info.v >= 8 && /\?tel\b/.test(location.hash);      // the phone number first: the owner's field, and his name, only behind a small link (ten wrong tries there would lock him out)
+  const form = h('form', { class: 'card', onsubmit: async (e) => {
       e.preventDefault(); err.textContent = ''; M.busy(go, true, '');
-      try { const r = await rpc('teacher_signin', { p_password: pw.inp.value }); if (r.ok) return done(r); err.textContent = r.err === 'bad_login' ? 'Parol noto‘g‘ri.' + (M.many() ? ' Sizga kabinet havolasi yuborilgan bo‘lsa, o‘sha havoladan kiring.' : '') : M.msgOf(r.err); M.snd('no'); }
+      try { const r = await rpc('teacher_signin', { p_password: pw.inp.value }); if (r.ok) return done(r); err.textContent = r.err === 'bad_login' ? 'Parol noto‘g‘ri.' + (M.many() ? ' Sizga kabinet havolasi yuborilgan bo‘lsa, o‘sha havoladan kiring.' : '') + (info.v >= 8 ? ' O‘zingiz ro‘yxatdan o‘tgan bo‘lsangiz, «Telefon raqami bilan kirish»ni tanlang.' : '') : M.msgOf(r.err); M.snd('no'); }
       catch (e2) { err.textContent = M.msgOf(e2); }
       M.busy(go, false, 'Kirish');
     } }, h('label', { class: 'field' }, h('span', null, 'Parol'), pw.el), err, go,
-      h('p', { class: 'small muted', style: 'margin:14px 0 0' }, 'Bu qurilmada kabinet 90 kun ochiq turadi; har kirganingizda muddat yangilanadi.')), M.haveLink()));
+      h('p', { class: 'small muted', style: 'margin:14px 0 0' }, 'Bu qurilmada kabinet 90 kun ochiq turadi; har kirganingizda muddat yangilanadi.'));
+  if (tel) {
+    const head = () => h('div', { class: 'hello' }, M.mark(), h('h1', null, 'Ustoz kabineti'));
+    fill(main, h('div', { class: 'auth' }, head(), M.phoneIn(), M.haveLink(), h('p', { class: 'center', style: 'margin:6px 0 0' }, h('button', { class: 'link', type: 'button', id: 'pwOpen', onclick: () => {
+      fill(main, h('div', { class: 'auth' }, head(), form, h('p', { style: 'margin:14px 0 0' }, h('button', { class: 'btn ghost block', type: 'button', id: 'phBack', onclick: () => M.route(true) }, icon('phone', 's'), 'Telefon raqami bilan kirish')))); pw.inp.focus(); } }, 'Platforma egasi sifatida kirish')))); return;
+  }
+  main.append(h('div', { class: 'auth' }, h('div', { class: 'hello' }, M.mark(), h('h1', null, 'Ustoz kabineti'), h('p', null, info.teacher ? `Xush kelibsiz, ${info.teacher}.` : 'Parolingiz bilan kiring.')), form, M.haveLink(), M.phoneIn()));
   setTimeout(() => pw.inp.focus(), 60);
 }
 

@@ -14,9 +14,9 @@ async function viewOverview() {
   const main = M.page({ title: 'Ustoz kabineti', sub: (S.tme && S.tme.name) || '', tabs: 'teacher', cls: 'wide' });
   M.loading(main);
   if (M.invited()) {
-    const o = await call('t_overview'), k = (n, s, href) => (n ? h('a', { class: 'k', href, style: 'text-decoration:none;color:var(--ink)' }, h('b', null, n), h('span', null, s)) : null);
+    await M.planReady(); const o = await call('t_overview'), k = (n, s, href) => (n ? h('a', { class: 'k', href, style: 'text-decoration:none;color:var(--ink)' }, h('b', null, n), h('span', null, s)) : null);
     const ks = [k(o.students, 'o‘quvchi', '#/t/oquvchilar'), k(o.today, 'bugun kirdi', '#/t/faollik'), k(o.maps, 'e’lon qilingan xarita', '#/t/topshiriqlar'), k(o.attempts, 'natija (7 kun)', '#/t/faollik')].filter(Boolean);
-    fill(main, M.telegramHint(), M.startCard(o), ks.length ? h('div', { class: 'kgrid4' }, ks) : null,
+    fill(main, M.telegramHint(), M.shutCard() || M.startCard(o), ks.length ? h('div', { class: 'kgrid4' }, ks) : null,
       o.groups.length ? h('div', { class: 'card' }, h('h3', null, 'Guruhlar'), h('div', { class: 'row' }, o.groups.map((g) => h('a', { class: 'chip', href: '#/t/reyting?g=' + encodeURIComponent(g.group) }, `${g.group || 'Guruhsiz'} · ${g.n}`)))) : null);
     return;
   }
@@ -102,7 +102,7 @@ function addStudents(after) {
       twice.length ? h('div', { style: 'color:var(--warn)' }, `Ikki marta yozilgan: ${twice.slice(0, 3).join(', ')}`) : null, here.length ? h('div', { style: 'color:var(--warn)' }, `Ro‘yxatda allaqachon bor: ${here.slice(0, 3).join(', ')}`) : null,
       bad.length || wrong(rows) ? h('div', { style: 'color:var(--red)' }, [wrong(rows), ...bad].filter(Boolean).slice(0, 3).join('; ')) : null); };
   const go = h('button', { class: 'btn grow', id: 'addGo' }, 'Qo‘shish'), made = [], by = M.tTok(); let shown = false, saving = false, gone = false;
-  const finish = async () => { gone = true; if (saving || by !== M.tTok()) return; S.addKeep = ta.value.trim() ? { text: ta.value, group: gr.value } : null; if (shown || !made.length) return; shown = true; await after(); showNew(made); };
+  const finish = async () => { gone = true; if (saving || by !== M.tTok()) return; S.addKeep = ta.value.trim() ? { text: ta.value, group: gr.value } : null; if (shown || !made.length) return; shown = true; M.planFresh(true); await after(); showNew(made); };
   const m = M.modal({ title: 'O‘quvchi qo‘shish', onClose: finish, body: [h('label', { class: 'field' }, h('span', null, inv ? 'Ro‘yxat (har qatorda bitta ism)' : 'Ro‘yxat («ID Familiya Ism» yoki faqat ism)'), ta, inv ? h('div', { class: 'hint' }, 'To‘liq ism shart emas: “Aliyev S.” ham bo‘ladi.') : null, prev),
       h('label', { class: 'field' }, h('span', null, 'Guruh'), gr, h('datalist', { id: 'grpList' }, groups.map((g) => h('option', { value: g })))),
       groups.length ? h('div', { class: 'chips' }, groups.map((g) => h('button', { class: 'chip', type: 'button', onclick: () => { gr.value = g; } }, g))) : null, many ? slipRow : null,
@@ -125,7 +125,7 @@ function addStudents(after) {
       }
       saving = false; ta.value = ''; if (gone) finish(); else m.close();   // closed while saving: the new codes are shown all the same
     } catch (e) {   /* what is stored leaves the list, so a second try adds nobody twice */
-      err.textContent = M.msgOf(e) + (k ? ` ${k} tasi qo‘shildi, qolgan ${rows.length} tasi ro‘yxatda turibdi.` : '');
+      const more = k ? ` ${k} tasi qo‘shildi, qolgan ${rows.length} tasi ro‘yxatda turibdi.` : ''; fill(err, M.planWhy(e, more) || M.msgOf(e) + more);
       if (k) { ta.value = rows.map((r) => [r.id, r.name, r.phone].filter(Boolean).join(' ')).join('\n'); ta.oninput(); } M.busy(go, false, 'Qo‘shish'); saving = false;
       if (gone && by === M.tTok()) { M.toast(err.textContent, 'bad'); finish(); }
     }
@@ -198,11 +198,11 @@ async function viewStudent(id) {
       h('label', { class: 'field' }, h('span', null, 'Telefon'), ph), h('label', { class: 'switch' }, act, h('span', null, 'Faol (o‘chirilsa, kira olmaydi)')), err,
       h('button', { class: 'btn block', onclick: async () => {
         err.textContent = '';
-        try { await call('t_student_update', { p_id: me.id, p_name: nm.value, p_group: gr.value, p_active: act.checked }); await call('t_student_phone', { p_id: me.id, p_phone: ph.value }); M.toast('Saqlandi', 'ok'); M.route(true); }
-        catch (e) { err.textContent = M.msgOf(e); } } }, 'Saqlash')),
+        try { await call('t_student_update', { p_id: me.id, p_name: nm.value, p_group: gr.value, p_active: act.checked }); await call('t_student_phone', { p_id: me.id, p_phone: ph.value }); M.toast('Saqlandi', 'ok'); M.planFresh(true); M.route(true); }
+        catch (e) { fill(err, M.planWhy(e) || M.msgOf(e)); } } }, 'Saqlash')),
     h('button', { class: 'btn danger soft block', onclick: async () => {
       if (!(await M.confirm(`${me.name} o‘chirilsinmi? Uning barcha natijalari, XP va qadamlari ham o‘chadi.`, 'O‘chirish', true))) return;
-      try { await call('t_student_delete', { p_id: me.id }); M.toast('O‘chirildi', 'ok'); location.hash = '#/t/oquvchilar'; } catch (e) { M.toast(M.msgOf(e), 'bad'); } } }, icon('trash', 's'), 'O‘quvchini o‘chirish'));
+      try { await call('t_student_delete', { p_id: me.id }); M.planFresh(true); M.toast('O‘chirildi', 'ok'); location.hash = '#/t/oquvchilar'; } catch (e) { M.toast(M.msgOf(e), 'bad'); } } }, icon('trash', 's'), 'O‘quvchini o‘chirish'));
 }
 
 /* ------------------------------------------------------------ ranking, activity, guests */

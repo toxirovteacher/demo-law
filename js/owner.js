@@ -19,6 +19,7 @@ const linkBox = (name, code) => [h('p', { class: 'linkbox num', id: 'tchLink' },
 
 /* ------------------------------------------------------------ the door: #/ustoz/<code> */
 const RULES = ['Faqat o‘z darslarim uchun foydalanaman', '18 yoshga to‘lmaganlar uchun ota-onaning yozma roziligini olaman', 'Natijalarni roziliksiz boshqalarga bermayman', 'So‘ralganda o‘quvchining ma’lumotlarini o‘chiraman'];
+M.RULES = RULES;
 const hello = (h1, p) => h('div', { class: 'hello' }, M.mark(), h('h1', null, h1), p ? h('p', null, p) : null);
 const oldLink = () => h('div', { class: 'card center', style: 'padding:26px 18px' }, h('h2', null, 'Bu havola eskirgan'), h('p', { class: 'muted', style: 'margin:0' }, 'Platforma egasidan yangi havola so‘rang.'), S.info && S.info.tg ? h('a', { class: 'btn block', style: 'margin-top:14px', href: 'https://t.me/' + S.info.tg, target: '_blank', rel: 'noopener' }, icon('send', 's'), 'Telegramda yozish') : null);
 const closed = (again) => h('div', { class: 'card center', id: 'closedCard', style: 'padding:26px 18px' }, h('h2', null, 'Kabinetingiz yopilgan'), h('p', { class: 'muted' }, 'Kabinetingiz yopilgan. Ma’lumotlaringiz saqlanmoqda. Qayta ochish uchun platforma egasiga yozing.'),
@@ -77,13 +78,13 @@ function pwForm(code, err) {
       if (r.err === 'blocked' || r.err === 'old_link') return M.route(true); err.textContent = r.err === 'bad_login' ? 'Parol noto‘g‘ri.' : M.msgOf(r.err); M.snd('no'); }
     catch (x) { err.textContent = M.msgOf(x); }
     M.busy(go, false, 'Kirish');
-  } }, h('label', { class: 'field' }, h('span', null, 'Parol'), pw.el), err, go, h('p', { class: 'small muted', style: 'margin:14px 0 0' }, 'Parolni unutdingizmi? Platforma egasidan yangi havola so‘rang.'));
+  } }, h('label', { class: 'field' }, h('span', null, 'Parol'), pw.el), err, go, h('p', { class: 'small muted', style: 'margin:14px 0 0' }, 'Parolni unutdingizmi? Platforma egasidan yangi havola so‘rang.'), M.resetLink());
 }
 /* #/ustoz on a device that knows an invited teacher; «Boshqa ustoz» goes to the plain screen */
 M.knownDoor = async () => {
   const tw = M.many() && LS.json('tw', null); if (!tw || !tw.code) return false;
   const main = M.page({ title: 'Ustoz kabineti', back: '#/ustozlar', cls: 'narrow' }); M.loading(main);
-  const d = await rpc('teacher_door', { p_code: tw.code }), other = h('p', { class: 'center' }, h('button', { class: 'link', type: 'button', id: 'tOther', onclick: () => { LS.del('tw'); M.route(true); } }, 'Boshqa ustoz'));
+  const d = await rpc('teacher_door', { p_code: tw.code }), other = h('p', { class: 'center' }, h('button', { class: 'link', type: 'button', id: 'tOther', onclick: () => { LS.del('tw'); const to = M.teacherDoor(); if (location.hash === to) M.route(true); else location.hash = to; } }, 'Boshqa ustoz'));
   if (d.state === 'closed') fill(main, closed(() => M.route(true)), other);
   else if (d.state === 'old') fill(main, oldLink(), other);
   else if (d.state === 'setup') { location.hash = '#/ustoz/' + tw.code; }
@@ -111,7 +112,8 @@ async function viewHomeOf(code) {
 
 /* ------------------------------------------------------------ first steps of an invited teacher, from the numbers of the server */
 M.startCard = (o) => {
-  const inn = o.students - o.no_pw, steps = [[o.students > 0, 'O‘quvchilarni qo‘shing', '#/t/oquvchilar', o.students ? `${o.students} o‘quvchi` : null], [o.maps > 0, 'Mock test 1 ni guruhga bering', '#/t/material/mock-1', null],
+  const inn = o.students - o.no_pw, own = M.paying(), steps =     // own: a class with a plan. In its trial Mock test 1 may be closed, so the way goes to the list
+    [[o.students > 0, 'O‘quvchilarni qo‘shing', '#/t/oquvchilar', o.students ? `${o.students} o‘quvchi` : null], [o.maps > 0, own ? 'Birinchi mock testni guruhga bering' : 'Mock test 1 ni guruhga bering', own ? '#/t/topshiriqlar' : '#/t/material/mock-1', null],
     [o.students > 0 && !o.no_pw, 'Kirish kartalarini bering', '#/t/oquvchilar', o.students ? `${inn} / ${o.students} o‘quvchi kirdi` : null]];
   if (steps.every((s) => s[0])) return null; const now = steps.findIndex((s) => !s[0]);
   return h('section', { class: 'card', id: 'startCard' }, h('h2', null, 'Boshlash'), h('p', { class: 'small muted', style: 'margin:0 0 8px' }, 'Avval rozilik varaqalarini tarqating va imzolangan holda yig‘ib oling.'), h('button', { class: 'btn sm ghost', type: 'button', id: 'slipStart', onclick: () => M.slipPrint() }, icon('doc', 's'), 'Rozilik varaqasini chop etish'),
@@ -144,18 +146,18 @@ async function viewTeachers() {
 }
 async function viewTeacher(id) {
   if (!onlyOwner()) return; const main = M.page({ title: 'Ustoz', back: '#/t/ustozlar', tabs: 'teacher' }); M.loading(main);
-  const t = (await call('o_teachers')).list.find((x) => x.id === +id); if (!t || t.owner) { location.hash = '#/t/ustozlar'; return; }
-  const s = state(t), live = t.active && (t.ready || t.until), say = (e) => M.toast(M.msgOf(e), 'bad'), set = async (on) => { try { await call('o_teacher_active', { p_id: t.id, p_active: on }); M.toast(on ? 'Kabinet ochildi' : 'Kabinet yopildi', 'ok'); M.route(true); } catch (e) { say(e); } };
+  const [d, sl] = await Promise.all([call('o_teachers'), S.info && S.info.v >= 8 ? call('o_sales') : null]), [t, own] = [d, sl].map((l) => l && l.list.find((x) => x.id === +id)); if (!t || t.owner) { location.hash = '#/t/ustozlar'; return; }
+  const s = state(t), live = t.active && (t.ready || t.until), inOrder = (send, make, c) => (fresh ? [c, make, send] : [send, make, c]), cut = M.unlinkBtn(own, t), fresh = !!cut && !own.linked && own.cut && t.active /* cut and no new link yet: that comes first, not the old link */, say = (e) => M.toast(M.msgOf(e), 'bad'), set = async (on) => { try { await call('o_teacher_active', { p_id: t.id, p_active: on }); M.toast(on ? 'Kabinet ochildi' : 'Kabinet yopildi', 'ok'); M.route(true); } catch (e) { say(e); } };
   fill(main, h('div', { class: 'card' }, h('h2', { style: 'margin:0 0 6px' }, t.name), s ? h('span', { class: 'badge ' + s[0] }, s[1]) : null, h('p', { class: 'muted', style: 'margin:10px 0 0' }, numbers(t)),
       t.until ? h('p', { class: 'small muted', style: 'margin:6px 0 0' }, `Havola ${M.fmtDate(t.until)} gacha amal qiladi.`) : null, !t.active && t.closed ? h('p', { class: 'small muted', style: 'margin:6px 0 0' }, `Yopilgan: ${M.fmtDate(t.closed)}`) : null),
-    h('div', { class: 'stack' }, live ? h('button', { class: 'btn block', id: 'tSend', onclick: () => M.share(invite(t.name, t.code)) }, icon('send', 's'), 'Havolani yuborish') : null,
-      t.active ? h('button', { class: 'btn ghost block', id: 'tNew', onclick: async () => { if (!(await M.confirm('Eski havola, parol va ochiq kirishlar hozir to‘xtaydi. O‘quvchilarga ta’sir qilmaydi.', 'Yangi havola yaratish', false, 'Yangi havola'))) return; try { made(await call('o_teacher_link', { p_id: t.id }), 'Yangi havola tayyor'); } catch (e) { say(e); } } }, icon('refresh', 's'), 'Yangi havola') : null,
+    h('div', { class: 'stack' }, inOrder(live ? h('button', { class: 'btn block' + (fresh ? ' ghost' : ''), id: 'tSend', onclick: () => M.share(invite(t.name, t.code)) }, icon('send', 's'), 'Havolani yuborish') : null,
+      t.active ? h('button', { class: 'btn block' + (fresh ? '' : ' ghost'), id: 'tNew', onclick: async () => { if (!(await M.confirm('Eski havola, parol va ochiq kirishlar hozir to‘xtaydi. O‘quvchilarga ta’sir qilmaydi.', 'Yangi havola yaratish', false, 'Yangi havola'))) return; try { made(await call('o_teacher_link', { p_id: t.id }), 'Yangi havola tayyor'); } catch (e) { say(e); } } }, icon('refresh', 's'), 'Yangi havola') : null, cut),
       t.active ? h('button', { class: 'btn danger soft block', id: 'tClose', onclick: async () => { if (await M.confirm(`${t.name} kira olmaydi. O‘quvchilari, xaritalari va natijalari saqlanadi.`, 'Kabinetni yopish', true, 'Kabinetni yopish')) set(false); } }, icon('lock', 's'), 'Kabinetni yopish')
         : h('button', { class: 'btn block', id: 'tOpen', onclick: () => set(true) }, 'Qayta ochish')),
     h('p', { class: 'small muted', style: 'margin-top:14px' }, 'O‘quvchilarining ismi va natijalari sizga ko‘rinmaydi.'));
 }
 /* cards in Sozlamalar */
-M.ownerCards = (st) => (!M.many() ? null : [st.owner ? h('a', { class: 'card row nw', id: 'ownTeachers', href: '#/t/ustozlar', style: 'text-decoration:none;color:var(--ink)' }, icon('users'), h('span', { class: 'grow' }, h('b', null, 'Ustozlar'), h('span', { class: 'small muted', style: 'display:block' }, 'Boshqa ustozlarga alohida kabinet')), icon('next')) : null,
+M.ownerCards = (st) => (!M.many() ? null : [st.owner ? h('a', { class: 'card row nw', id: 'ownTeachers', href: '#/t/ustozlar', style: 'text-decoration:none;color:var(--ink)' }, icon('users'), h('span', { class: 'grow' }, h('b', null, 'Ustozlar'), h('span', { class: 'small muted', style: 'display:block' }, 'Boshqa ustozlarga alohida kabinet')), icon('next')) : null, M.saleCard(st),
   st.code ? h('div', { class: 'card', id: 'myLink' }, h('h2', null, 'Mening havolam'), h('p', { class: 'small muted' }, 'Boshqa telefon yoki kompyuterda shu havola va parolingiz bilan kirasiz. Uni hech kimga bermang.'), h('p', { class: 'linkbox num' }, M.kabinetLink(st.code)),
     h('button', { class: 'btn ghost', type: 'button', onclick: () => M.copy(M.kabinetLink(st.code), 'Havola nusxalandi') }, icon('copy', 's'), 'Nusxalash')) : null]);
 
