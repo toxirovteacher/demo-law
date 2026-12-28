@@ -15,7 +15,7 @@ async function viewStudentLogin(qrId, qrCode) {
     /* a login card was scanned on a phone where someone else is signed in */
     const at = location.hash;
     if (!(await M.confirm(`Bu telefonda ${me && me.name ? me.name : 'boshqa o‘quvchi'} kirgan. Chiqib, ${qrId} ID bilan kirasizmi?${me && me.id ? M.goes(me.id, true) : ''}`, 'Ha, almashtirish', false, 'Boshqa ID'))) { if (location.hash === at) location.hash = '#/s'; return; }   // closed because another address was opened: that one goes on
-    const t = M.sTok(); if (me && me.id) { LS.del('xato:' + me.id); LS.del('mockar:' + me.id); } LS.del('s'); LS.del('me'); M.S.me = null; M.forget(); rpc('logout', { p_token: t }).catch(() => {});
+    const t = M.sTok(); if (me && me.id) { LS.del('xato:' + me.id); LS.del('mockar:' + me.id); LS.del('race:' + me.id); } LS.del('s'); LS.del('me'); M.S.me = null; M.forget(); rpc('logout', { p_token: t }).catch(() => {});
   }
   const info = S.info || {};
   const main = M.page({ title: 'Kirish', back: '#/oquvchilar', cls: 'narrow' });
@@ -192,7 +192,7 @@ M.goes = (id, other) => {
   const what = !rev ? list : n ? `${list} va mock javoblari tahlili` : `${other ? 'mock' : 'Mock'} javoblari tahlili`;
   return other ? ` ${id} ID egasining ${what} bu telefondan o‘chadi, natijalari (ballar) saqlanib qoladi.` : ` ${what} bu telefondan o‘chadi, natijalaringiz ${rev ? '(ballar)' : 'esa'} saqlanib qoladi.`;
 };
-M.logoutStudent = async () => { const t = M.sTok(), id = (M.S.me && M.S.me.id) || (LS.json('me', null) || {}).id; if (id) { LS.del('xato:' + id); LS.del('mockar:' + id); } LS.keys('korib:').forEach((k) => LS.del(k)); LS.del('s'); LS.del('me'); M.S.me = null; M.forget(); try { await rpc('logout', { p_token: t }); } catch (e) {} location.hash = '#/'; };
+M.logoutStudent = async () => { const t = M.sTok(), id = (M.S.me && M.S.me.id) || (LS.json('me', null) || {}).id; if (id) { LS.del('xato:' + id); LS.del('mockar:' + id); LS.del('race:' + id); } LS.keys('korib:').forEach((k) => LS.del(k)); LS.del('s'); LS.del('me'); M.S.me = null; M.forget(); try { await rpc('logout', { p_token: t }); } catch (e) {} location.hash = '#/'; };
 M.logoutTeacher = async () => { const t = M.tTok(); LS.del('t'); M.S.tme = null; M.forget(); try { await rpc('logout', { p_token: t }); } catch (e) {} location.hash = '#/'; };
 M.on(/^kirish$/, viewStudentLogin);
 M.on(/^kirish\/([1-9]\d{4})$/, viewStudentLogin);   // from the QR code on a login card

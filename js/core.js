@@ -373,7 +373,7 @@ M.confetti = () => {
   };
   requestAnimationFrame(step);
 };
-M.xpFly = (n) => { const el = h('div', { class: 'xpfly' }, `+${n} XP`); document.body.append(el); setTimeout(() => el.remove(), 1500); };
+M.xpFly = (n) => { const el = h('div', { class: 'xpfly' }, `+${n} km`); document.body.append(el); setTimeout(() => el.remove(), 1500); };
 M.celebrate = (gain, big) => { if (gain > 0) { M.xpFly(gain); M.snd(big ? 'cert' : 'done'); setTimeout(() => M.snd('xp'), 260); M.vib(big ? [40, 60, 40, 60, 90] : [30, 40, 50]); M.confetti(); } };
 
 /* ------------------------------------------------------------------ page frame */

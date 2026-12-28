@@ -116,7 +116,9 @@ M.haveLink = () => {
   return box;
 };
 const inTelegram = () => /Telegram/i.test(navigator.userAgent) || !!(window.TelegramWebview || window.TelegramWebviewProxy);
-M.telegramHint = () => (M.many() && !M.demo && inTelegram() ? h('div', { class: 'proof', id: 'tgHint' }, icon('info'), h('div', null, 'Siz Telegram ichidasiz. Kamera va chop etish uchun sahifani Chrome yoki Safari’da oching: yuqoridagi menyu, so‘ng «Brauzerda ochish».')) : null);
+/* what stands first on the overview: here, and (owner only, plan.js) who says that he has paid */
+M.telegramHint = () => [inTgHint(), M.paidSay ? M.paidSay() : null];
+const inTgHint = () => (M.many() && !M.demo && inTelegram() ? h('div', { class: 'proof', id: 'tgHint' }, icon('info'), h('div', null, 'Siz Telegram ichidasiz. Kamera va chop etish uchun sahifani Chrome yoki Safari’da oching: yuqoridagi menyu, so‘ng «Brauzerda ochish».')) : null);
 async function viewHomeOf(code) {
   if (!M.many()) { location.hash = '#/t'; return; }
   code = code.toUpperCase(); if (!M.tTok()) { location.hash = '#/ustoz/' + code; return; }

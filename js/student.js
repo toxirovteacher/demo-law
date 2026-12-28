@@ -12,7 +12,7 @@ async function loadHome(force) {
   const seenGifts = LS.json('gifts:' + d.me.id, null);
   if (seenGifts && d.gifts.length > seenGifts.length) {
     const g = M.GIFTS.find(([s]) => s === d.gifts[d.gifts.length - 1]);
-    setTimeout(() => { M.snd('streak'); M.vib([30, 50, 30]); M.toast(`🔥 ${g[0]} kun ketma-ket! Sovg‘a: +${g[1]} XP va yangi avatar`, 'ok'); M.confetti(); }, 500);
+    setTimeout(() => { M.snd('streak'); M.vib([30, 50, 30]); M.toast(`🔥 ${g[0]} kun ketma-ket! Sovg‘a: +${g[1]} km va yangi avatar`, 'ok'); M.confetti(); }, 500);
   }
   LS.put('gifts:' + d.me.id, d.gifts);
   return d;
@@ -52,7 +52,7 @@ const runSay = (s) => `Imtihon davom etmoqda, soat ${M.fmtTime(M.examRuns(s.m, s
 const nextStep = (m) => { for (let i = 0; i < m.steps.length; i++) if (!m.done.includes(i)) return i; return m.steps.length; };
 
 /* ------------------------------------------------------------ the student's own numbers (home and Tahlil)
-   Built only from what the server sends about this student: maps and steps (s_home), checked results, XP log and
+   Built only from what the server sends about this student: maps and steps (s_home), checked results, km log and
    visit days (s_profile), released paper tests (s_results). A number shows only when there is data behind it. */
 const pctOf = (a) => (a && a.total ? Math.round(a.score / a.total * 100) : 0);
 const avgOf = (xs) => (xs.length ? Math.round(xs.reduce((s, x) => s + x, 0) / xs.length) : null);
@@ -91,7 +91,7 @@ function heroCard(d) {
   const lvPct = lv.to ? Math.round((me.xp - lv.from) / (lv.to - lv.from) * 100) : 100;
   const daysLeft = guest && me.until ? Math.max(0, Math.ceil((new Date(me.until) - Date.now()) / 864e5)) : null;
   const cta = guest ? 'Hamma uchun ochilgan topshiriqlar. Guruhga qo‘shilish uchun ustozga yozing.'
-    : me.gap ? `🎯 Keyingi o‘ringa ${me.gap} XP qoldi` : !me.xp ? '⚡ Birinchi XP’ni hozir oling' : me.of > 1 ? '🏆 Guruhda birinchisiz — shunday davom eting!' : '🏆 Guruh reytingida birinchisiz';
+    : me.gap ? ['🎯 Keyingi o‘ringacha ', h('span', { style: 'white-space:nowrap' }, `yana ${me.gap} km`)] : !me.xp ? '⚡ Birinchi km ni hozir bosib o‘ting' : me.of > 1 ? '🏆 Birinchi o‘rindasiz — shunday davom eting!' : '🏆 Guruh reytingida birinchisiz';
   const xpB = h('b', { class: 'num' }, me.xp);
   const el = h('section', { class: 'sthero' },
     h('div', { class: 'sh-top' },
@@ -103,10 +103,10 @@ function heroCard(d) {
     h('div', { class: 'sh-stats' },
       guest ? h('div', null, h('b', null, daysLeft), h('span', null, 'kun qoldi'))
         : h('a', { href: '#/s/reyting' }, h('b', null, me.rank || 1, h('i', null, '-o‘rin')), h('span', null, `${me.of || 1} kishi ichida`)),
-      h('div', null, xpB, h('span', null, 'XP jami')),
+      h('div', null, xpB, h('span', null, 'jami km')),
       h('div', null, h('b', null, dn, h('i', null, '/' + all)), h('span', null, 'qadam'))),
     h('div', { class: 'sh-lv' }, h('div', { class: 'sh-lvr' }, h('span', { class: 'sh-lvb', style: `--lc:${lv.color}` }, lv.name),
-      h('small', null, nx ? `«${nx[1]}» darajasiga ${nx[0] - me.xp} XP` : 'Eng yuqori daraja!')),
+      h('small', null, nx ? `«${nx[1]}» darajasigacha ${nx[0] - me.xp} km` : 'Eng yuqori daraja!')),
       h('div', { class: 'prog gold' }, h('i', { style: `width:${lvPct}%` }))),
     h('p', { class: 'sh-cta' }, cta));
   setTimeout(() => countUp(xpB, 'xpseen:' + me.id, me.xp), 120);
@@ -136,7 +136,7 @@ function nextCard(d, p) {
     h('a', { class: 'dn-main', href: run || (M.isMock(m) && M.hasHub(d)) ? `#/s/o/${m.id}/${i}` : `#/s/map/${m.id}?q=${i}`, onclick: () => M.snd('open') },
       h('span', { class: 'dn-cov bn-' + (m.banner || 'emerald') }, icon(ic)),
       h('span', { class: 'dn-tx' }, h('b', null, m.title), h('small', run ? { style: 'white-space:normal' } : null, run ? runSay(s) : `${i + 1}-qadam / ${m.steps.length} · ${s.t}`),
-        h('span', { class: 'dn-meta' }, String(s.t).toLowerCase().startsWith(kl.toLowerCase()) ? null : h('em', null, kl), h('em', { class: 'xp' }, `+${m.xp} XP`), h('em', null, `${m.done.length}/${m.steps.length} bajarildi`))),
+        h('span', { class: 'dn-meta' }, String(s.t).toLowerCase().startsWith(kl.toLowerCase()) ? null : h('em', null, kl), h('em', { class: 'xp' }, `+${m.xp} km`), h('em', null, `${m.done.length}/${m.steps.length} bajarildi`))),
       h('span', { class: 'dn-go' }, h('span', null, s.k === 'mock' && M.examWaits(s.m, s.x) && isAt(d, m, i) ? 'Yuborish' : run || m.done.length ? 'Davom etish' : 'Boshlash'), icon('next', 's'))),
     lastLine);
 }
@@ -148,7 +148,7 @@ function xatoCard() {
       : st.due ? `${st.due} ta xato takrorlashni kutmoqda${st.rep ? ` · ${st.rep} tasi qayta xato qilingan` : ''}` : st.later ? `Bugungi takrorlash tugadi. ${st.later} ta savol keyinroq qaytadi.` : 'Hamma xatolar tuzatilgan. Barakalla!')),
     h('span', { class: 'dx-go' }, h('span', null, st.due ? 'Ishlash' : 'Ochish'), icon('next', 's')));
 }
-/* this week (Monday to Sunday) next to last week: days on the platform, checked results, finished steps, XP */
+/* this week (Monday to Sunday) next to last week: days on the platform, checked results, finished steps, km */
 function weekCard(d, p) {
   const days = new Set((p.days || []).map((x) => String(x).slice(0, 10))), mon = monday(0), today = dkey(new Date());
   const giftAt = new Set((p.gifts || []).map((g) => g.at)), steps = (p.xplog || []).filter((e) => !giftAt.has(e.at));
@@ -167,8 +167,8 @@ function weekCard(d, p) {
       h('div', null, h('b', null, c.days, h('i', null, '/7')), h('span', null, 'kun faol'), cmp(c.days, l.days)),
       h('div', null, h('b', null, c.ex), h('span', null, 'mashq tekshirildi'), cmp(c.ex, l.ex)),
       h('div', null, h('b', null, c.st), h('span', null, 'qadam bajarildi'), cmp(c.st, l.st)),
-      h('div', null, h('b', null, c.xp), h('span', null, 'XP to‘plandi'), cmp(c.xp, l.xp))),
-    nx && d.me.kind !== 'guest' ? h('p', { class: 'dw-g' }, '🎁 Keyingi sovg‘a: ', h('b', null, `${nx[0]} kun ketma-ket`), ` — yana ${Math.max(1, nx[0] - d.me.streak.cur)} kun. +${nx[1]} XP va yangi avatar.`) : null);
+      h('div', null, h('b', null, c.xp), h('span', null, 'km bosib o‘tildi'), cmp(c.xp, l.xp))),
+    nx && d.me.kind !== 'guest' ? h('p', { class: 'dw-g' }, '🎁 Keyingi sovg‘a: ', h('b', null, `${nx[0]} kun ketma-ket`), ` — yana ${Math.max(1, nx[0] - d.me.streak.cur)} kun. +${nx[1]} km va yangi avatar.`) : null);
 }
 function areaTile(a, p) {
   let s = null;
@@ -218,7 +218,7 @@ function mapCard(d, m) {
     h('div', { class: 'bd' }, h('h3', null, m.title), m.note ? h('p', null, m.note) : null,
       m.paused ? h('span', { class: 'draftnote' }, icon('clock', 's'), 'Savollar yangilanmoqda') : m.draft ? h('span', { class: 'draftnote' }, icon('info', 's'), M.draftSay('Ustoz tekshiruvida')) : null,
       h('div', { class: 'prog' + (st === 'done' ? ' gold' : '') }, h('i', { style: `width:${pct}%` })),
-      h('div', { class: 'foot' }, h('small', null, `${m.done.length}/${m.steps.length} qadam · ${m.xp} XP har qadam`),
+      h('div', { class: 'foot' }, h('small', null, `${m.done.length}/${m.steps.length} qadam · har qadam ${m.xp} km`),
         h('span', { class: 'btn sm' + (st === 'done' ? ' gold' : '') }, st === 'new' ? 'Boshlash' : st === 'go' ? 'Davom etish' : 'Sertifikat'))));
 }
 
@@ -239,7 +239,7 @@ async function viewMap(id) {
     h('span', { class: 'badge', style: 'background:rgba(255,255,255,.92);color:#10261E' }, BADGE[run >= 0 ? 'go' : stateOf(m)][1]),
     h('h1', null, m.title), m.note ? h('p', null, m.note) : null,
     h('div', { class: 'prog' }, h('i', { style: `width:${Math.round(m.done.length / n * 100)}%` })),
-    h('div', { class: 'row between', style: 'margin-top:8px' }, h('small', null, `${m.done.length}/${n} qadam`), h('small', null, `har qadam ${m.xp} XP`))),
+    h('div', { class: 'row between', style: 'margin-top:8px' }, h('small', null, `${m.done.length}/${n} qadam`), h('small', null, `har qadam ${m.xp} km`))),
     run >= 0 ? h('section', { class: 'card', id: 'mapRun' }, h('p', { style: 'margin:0 0 12px;font-weight:650' }, runSay(m.steps[run])), h('a', { class: 'btn big block', href: `#/s/o/${m.id}/${run}`, onclick: () => M.snd('open') }, icon('play', 's'), 'Davom etish')) : null,
     m.draft ? h('div', { class: 'proof' }, icon('info'), h('div', null, M.draftSay('Bu materialdagi tushuntirish va savollar ustoz tekshiruvida. Qonun matnlari o‘zgarishsiz keltirilgan.'))) : null].filter(Boolean));
 
@@ -293,7 +293,7 @@ function stepSheet(d, m, i, done) {
   const open = h('a', { class: 'btn grow', href: `#/s/o/${m.id}/${i}` }, icon('play', 's'), i === runAt(d, m) ? 'Davom etish' : done ? 'Qayta ochish' : 'Ochish');
   const mark = h('button', { class: 'btn soft grow', disabled: done }, done ? 'Bajarilgan' : 'Bajardim');
   const sh = M.modal({ title: `${i + 1}-qadam`, sheet: true, body: [
-    h('div', { class: 'sheet-step' }, h('div', { class: 'kind' }, icon(ic)), h('div', null, h('h3', { style: 'margin:0' }, s.t), h('div', { class: 'muted small' }, `${kl} · +${m.xp} XP`))),
+    h('div', { class: 'sheet-step' }, h('div', { class: 'kind' }, icon(ic)), h('div', null, h('h3', { style: 'margin:0' }, s.t), h('div', { class: 'muted small' }, `${kl} · +${m.xp} km`))),
     h('div', { class: 'proof' }, icon(done ? 'check' : 'info'), h('div', null, done ? 'Bu qadam bajarilgan. Takrorlash uchun yana ochishingiz mumkin.' : PROOF[s.k] || PROOF.lesson))],
     foot: [mark, open] });
   mark.onclick = async () => {
@@ -456,18 +456,68 @@ async function viewXato() {
   draw();
 }
 
-/* ------------------------------------------------------------ ranking */
+/* ------------------------------------------------------------ ranking: a race (1 XP on the server = 1 km here)
+   The road runs from the start to the next post after the leader. The posts are the levels (M.LEVELS); past the last level the next round 500.
+   Every stretch between two posts is equally long on the picture, so that the first kilometres are seen as well as the thousandth;
+   inside a stretch a runner stands exactly where the km put him. */
+const roadOf = (top) => { const p = M.LEVELS.map(([km, name]) => ({ km, name })), i = p.findIndex((x) => x.km > top); return i > 0 ? p.slice(0, i + 1) : p.concat({ km: (Math.floor(top / 500) + 1) * 500, name: '' }); };
+const along = (road, km) => { let i = road.length - 2; while (i > 0 && km < road[i].km) i--; return (i + Math.max(0, Math.min(1, (km - road[i].km) / (road[i + 1].km - road[i].km)))) / (road.length - 1); };
+/* who is on the picture: the first n; for somebody further back the first ones, a gap, then the one before, «siz» and the one after. A number = so many are left out here */
+const onRoad = (rows, n) => { const i = rows.findIndex((x) => x.me), cut = i < n ? [...rows.slice(0, n)] : [...rows.slice(0, n - 2 - (n > 5 ? 1 : 0)), 0, ...rows.slice(i - 1, i + 2)], z = cut.indexOf(0), last = rows.indexOf(cut[cut.length - 1]);
+  if (z > 0) cut[z] = i - 1 - z; if (last < rows.length - 1) cut.push(rows.length - 1 - last); return cut; };
+/* the words on the card «Siz»: the same reckoning as `gap` on home (the nearest one with more km), and the place that stands there */
+function raceSay(me, rows) {
+  const up = rows.filter((x) => x.xp > me.xp).pop(), same = rows.filter((x) => x.xp === me.xp).length - 1, next = rows.find((x) => x.xp < me.xp);
+  const one = (s) => h('span', { style: 'white-space:nowrap' }, s), no = (x, to) => one(`${x.rank}-${to}`);
+  if (up) return [no(up, 'o‘ringa'), ' chiqish uchun yana ', one(`${up.xp - me.xp} km`)];
+  if (!me.xp) return same ? 'Hamma start chizig‘ida. Birinchi bo‘lib yo‘lga chiqing!' : 'Birinchi km ni bosib o‘ting: har bir qadam sizni oldinga olib boradi.';
+  return same ? `Birinchi o‘rinni yana ${same} kishi bilan bo‘lishyapsiz.` : next ? ['Birinchisiz, ', no(next, 'o‘rindan'), ' ', one(`${me.xp - next.xp} km`), ' oldindasiz.'] : 'Hozircha yo‘lda bir o‘zingizsiz.';
+}
+/* what a km is, under the list (student, teacher, sample class) */
+M.KMRULE = 'Har bir bajarilgan qadam uchun km beriladi: km qancha ko‘p bo‘lsa, shuncha oldinda.';
+M.race = (rows, { n = 5 } = {}) => {
+  const top = rows[0].xp, road = roadOf(top), many = road.length > 4, me = rows.find((x) => x.me), list = onRoad(rows, n), pc = (v) => (v * 100).toFixed(2) + '%', run = list.filter((x) => typeof x !== 'number');
+  const lane = (x) => { if (typeof x === 'number') return h('div', { class: 'r-more' }, `yana ${x} kishi`);
+    const at = along(road, x.xp), lead = x.rank === 1 && x.xp > 0, back = at > .56;
+    return h('div', { class: 'r-lane' + (x.me ? ' me' : '') + (lead ? ' lead' : '') + (back ? ' back' : ''), style: `--x:${pc(at)}`, 'data-i': rows.indexOf(x) }, h('span', { class: 'r-pl' + (x.rank > 99 ? ' l' : '') }, x.rank),
+      h('div', { class: 'r-in' }, x.xp ? h('i', { class: 'r-trail' }) : null, h('div', { class: 'r-run' }, M.ava(x.avatar, x.xp)),
+        h('div', { class: 'r-tag' }, h('b', { class: 'r-nm', title: x.name }, x.name), h('div', { class: 'r-l2' }, h('span', { class: 'r-km' }, x.xp + ' km'), x.me ? h('span', { class: 'r-me' }, 'siz') : null)))); };
+  const el = h('section', { class: 'race' + (many ? ' many' : '') + (me ? '' : ' solo') },
+    me ? h('div', { class: 'r-you' + (me.rank === 1 && me.xp ? ' lead' : '') }, h('div', { class: 'bib' + (me.rank > 99 ? ' l' : '') }, h('i', null, 'DEMO-LAW'), h('b', null, me.rank), h('span', null, 'o‘rin')),
+      h('div', { class: 'r-say' }, h('small', null, 'Siz'), h('strong', null, me.xp + ' km'), h('p', null, raceSay(me, rows)))) : null,
+    h('div', { class: 'r-view', role: 'img', 'aria-label': 'Poyga yo‘li. ' + run.map((x) => `${x.rank}-o‘rin: ${x.name}, ${x.xp} km`).join('; ') },
+      h('div', { class: 'r-sky' }, h('i', { class: 'r-hills' })),
+      h('div', { class: 'r-posts' }, road.map((p, i) => h('div', { class: 'r-post' + (i ? '' : ' first') + (i === road.length - 1 ? ' last' : i === road.length - 2 ? ' pass' : ''), style: `left:${pc(i / (road.length - 1))}` }, h('div', { class: 'r-plate' }, i ? [h('b', null, p.km, h('small', null, ' km')), p.name ? h('span', null, p.name) : null] : h('b', null, 'Start')), h('i', { class: 'r-pole' }), h('i', { class: 'r-line' })))),
+      h('div', { class: 'r-road' }, list.map(lane))),
+    !me && !top ? h('p', { class: 'r-note' }, 'Hali hech kim yo‘lga chiqmagan: hamma start chizig‘ida.') : null);
+  el.race = { rows, road }; return el;
+};
+/* the run: once, from `from` (km, one for each row) to where they stand now. Only transform moves; with reduced motion they simply stand there */
+M.raceGo = (box, from) => {
+  const el = box.querySelector('.race'); if (!el || M.reduced() || !el.animate) return;
+  const { rows, road } = el.race, w = el.querySelector('.r-in').clientWidth, t = { duration: 1200, delay: 120, easing: 'cubic-bezier(.3, .2, .15, 1)', fill: 'backwards' };
+  el.querySelectorAll('.r-lane').forEach((l) => {
+    const i = +l.dataset.i, a = along(road, from[i]), b = along(road, rows[i].xp); if (!(b > a)) return;
+    const way = [{ transform: `translateX(${((a - b) * w).toFixed(1)}px)` }, { transform: 'none' }]; l.querySelector('.r-run').animate(way, t); if (!l.classList.contains('back')) l.querySelector('.r-tag').animate(way, t);      // a name that ends up left of the runner waits in its place: he runs up to it
+    l.querySelector('.r-trail').animate([{ transform: `scaleX(${(a / b).toFixed(4)})` }, { transform: 'none' }], t);
+    l.querySelector('.ava').animate([0, -6, 0, -6, 0, -4, 0, -2, 0].map((y, k) => ({ transform: `translateY(${y}px) rotate(${y ? (k % 4 === 1 ? 5 : -5) : 0}deg)` })), { duration: 1000, delay: 120 });
+  });
+};
+/* where everybody stood at the last visit on this phone: only km under a short sign made from the name, no names; goes at sign-out */
+const raceKey = () => 'race:' + meId(), signOf = (s) => { let a = 5381; for (const c of String(s)) a = ((a * 33) ^ c.codePointAt(0)) >>> 0; return a.toString(36); };
+const stood = (rows) => { const was = LS.json(raceKey(), null); return was && rows.map((x) => Math.min(x.xp, (was[signOf(x.name)] || []).shift() || 0)); };
+const keepRace = (rows) => { const now = {}; for (const x of rows) (now[signOf(x.name)] = now[signOf(x.name)] || []).push(x.xp); LS.put(raceKey(), now); };
 async function viewRanking() {
-  const main = M.page({ title: 'Reyting', sub: 'Guruh bo‘yicha XP', tabs: 'student' });
+  const main = M.page({ title: 'Reyting', sub: 'Guruh poygasi', tabs: 'student' }), again = !main.classList.contains('fade');      // again: the open page drawn once more, nobody goes back to the start
   M.loading(main);
-  const r = await rpc('s_ranking', { p_token: tok() });
-  if (!r.group && !r.rows.length) { fill(main, h('div', { class: 'card empty' }, icon('trophy'), h('h3', null, 'Reyting guruh o‘quvchilari uchun'), h('p', null, 'Mehmonlar reytingda qatnashmaydi. Guruhga qo‘shilish uchun ustozga yozing.'))); return; }
-  const rows = r.rows, top = rows.slice(0, 3);
-  const pod = (x, cls) => x ? h('div', { class: 'p ' + cls }, M.ava(x.avatar, x.xp, x.rank === 1 ? 'l' : ''), h('div', { class: 'nm' }, x.name, x.me ? ' (siz)' : ''), h('div', { class: 'xp' }, x.xp + ' XP'), h('div', { class: 'st' }, x.rank)) : h('div');
+  const r = await rpc('s_ranking', { p_token: tok() }), rows = r.rows;
+  if (!r.group && !rows.length) { fill(main, h('div', { class: 'card empty' }, icon('trophy'), h('h3', null, 'Reyting guruh o‘quvchilari uchun'), h('p', null, 'Mehmonlar reytingda qatnashmaydi. Guruhga qo‘shilish uchun ustozga yozing.'))); return; }
   fill(main, h('div', { class: 'sec-h', style: 'margin-top:4px' }, h('h2', null, r.group || 'Guruhsiz'), h('span', null, `${rows.length} o‘quvchi`)),
-    rows.some((x) => x.xp > 0) ? h('div', { class: 'podium' }, pod(top[1], 'p2'), pod(top[0], 'p1'), pod(top[2], 'p3')) : h('div', { class: 'card small muted center' }, 'Hali hech kim XP to‘plamagan. Birinchi qadamni siz qo‘ying!'),
-    h('div', { class: 'rlist' }, rows.map((x) => h('div', { class: 'rrow' + (x.me ? ' me' : '') }, h('span', { class: 'pl' }, x.rank), M.ava(x.avatar, x.xp, 's'), h('span', { class: 'nm' }, x.name), x.me ? h('span', { class: 'badge new', style: 'flex:none' }, 'siz') : null, h('span', { class: 'xp' }, x.xp + ' XP')))),
-    h('p', { class: 'small muted center', style: 'margin-top:14px' }, 'Bir xil XP to‘plaganlar bir o‘rinni bo‘lishadi.'));
+    rows.length ? M.race(rows, { n: matchMedia('(min-width: 760px)').matches ? 8 : 5 }) : null,
+    h('div', { class: 'rlist' }, rows.map((x) => h('div', { class: 'rrow' + (x.me ? ' me' : '') }, h('span', { class: 'pl' }, x.rank), M.ava(x.avatar, x.xp, 's'), h('span', { class: 'nm' }, x.name), x.me ? h('span', { class: 'badge new', style: 'flex:none' }, 'siz') : null, h('span', { class: 'xp' }, x.xp + ' km')))),
+    h('p', { class: 'small muted center', style: 'margin-top:14px' }, M.KMRULE + ' Bir xil masofani bosib o‘tganlar bir o‘rinni bo‘lishadi.'));
+  const from = stood(rows); keepRace(rows);      // the first visit: from the start; later only those who have run since then move
+  if (from || !again) M.raceGo(main, from || rows.map(() => 0));
 }
 
 /* ------------------------------------------------------------ small SVG charts */
@@ -490,7 +540,7 @@ function lineChart(points, { h: HH = 150 } = {}) {
   const area = d + ` L${X(x1).toFixed(1)} ${10 + HH} L${X(x0).toFixed(1)} ${10 + HH} Z`;
   return M.svgEl(`<svg class="chart" viewBox="0 0 ${W} ${HH + 26}" role="img"><defs><linearGradient id="lg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--brand)" stop-opacity=".28"/><stop offset="1" stop-color="var(--brand)" stop-opacity="0"/></linearGradient></defs>
     <line x1="0" x2="${W}" y1="${10 + HH}" y2="${10 + HH}" stroke="var(--line)"/><path d="${area}" fill="url(#lg)"/><path d="${d}" fill="none" stroke="var(--brand)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
-    <circle cx="${X(points[points.length - 1][0])}" cy="${Y(points[points.length - 1][1])}" r="5" fill="var(--gold-b)"/><text x="${W - 12}" y="${Y(points[points.length - 1][1]) - 10}" text-anchor="end">${points[points.length - 1][1]} XP</text></svg>`);
+    <circle cx="${X(points[points.length - 1][0])}" cy="${Y(points[points.length - 1][1])}" r="5" fill="var(--gold-b)"/><text x="${W - 12}" y="${Y(points[points.length - 1][1]) - 10}" text-anchor="end">${points[points.length - 1][1]} km</text></svg>`);
 }
 function calendar(days) {
   const set = new Set((days || []).map((d) => String(d).slice(0, 10)));
@@ -529,13 +579,13 @@ async function viewProfile() {
     h('div', { class: 'phead' }, h('button', { style: 'border:0;background:none;cursor:pointer;padding:0', 'aria-label': 'Avatarni almashtirish', onclick: () => avatarPicker(me, gifts) }, M.ava(me.avatar, me.xp, 'l')),
       h('h1', null, me.name), h('div', { class: 'muted' }, me.kind === 'guest' ? `Mehmon · ID ${me.id}` : `${me.group || 'Guruhsiz'} · ID ${me.id}`),
       h('div', { class: 'lvl', style: 'margin-top:6px' }, h('span', { class: 'badge', style: `background:${lv.color};color:${M.inkOn(lv.color)}` }, lv.name)),
-      h('div', { class: 'lvlbar' }, h('div', { class: 'row between' }, h('span', null, `${me.xp} XP`), h('span', null, lv.to ? `${lv.to} XP — keyingi daraja` : 'Eng yuqori daraja')), h('div', { class: 'prog gold' }, h('i', { style: `width:${pct}%` })))),
-    h('div', { class: 'kpis', style: 'margin:18px 0 14px' }, [[me.xp, 'XP'], [me.streak.cur, 'seriya'], [me.streak.best, 'rekord'], [me.streak.total, 'jami kun']].map(([b, s]) => h('div', null, h('b', null, b), h('span', null, s)))),
+      h('div', { class: 'lvlbar' }, h('div', { class: 'row between' }, h('span', null, `${me.xp} km`), h('span', null, lv.to ? `${lv.to} km — keyingi daraja` : 'Eng yuqori daraja')), h('div', { class: 'prog gold' }, h('i', { style: `width:${pct}%` })))),
+    h('div', { class: 'kpis', style: 'margin:18px 0 14px' }, [[me.xp, 'km'], [me.streak.cur, 'seriya'], [me.streak.best, 'rekord'], [me.streak.total, 'jami kun']].map(([b, s]) => h('div', null, h('b', null, b), h('span', null, s)))),
     h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h3', { style: 'margin:0' }, 'Seriya sovg‘alari'), h('span', { class: 'small muted' }, `Bu hafta: ${me.streak.week} kun`)),
-      h('p', { class: 'small muted', style: 'margin:4px 0 12px' }, 'Ketma-ket kunlar rekordi 3, 7, 14, 30 va 60 kunga yetganda — bir martalik XP va maxsus avatar.'),
-      h('div', { class: 'gifts' }, M.GIFTS.map(([d, x, a]) => h('div', { class: 'gift' + (gifts.has(d) ? ' on' : '') }, h('div', { class: 'e' }, M.AVATARS[a]), h('b', null, d + ' kun'), h('span', null, '+' + x + ' XP'))))),
+      h('p', { class: 'small muted', style: 'margin:4px 0 12px' }, 'Ketma-ket kunlar rekordi 3, 7, 14, 30 va 60 kunga yetganda — bir martalik qo‘shimcha km va maxsus avatar.'),
+      h('div', { class: 'gifts' }, M.GIFTS.map(([d, x, a]) => h('div', { class: 'gift' + (gifts.has(d) ? ' on' : '') }, h('div', { class: 'e' }, M.AVATARS[a]), h('b', null, d + ' kun'), h('span', null, '+' + x + ' km'))))),
     h('div', { class: 'card' }, h('h3', null, 'Mashqlar natijasi'), ex.length ? barChart(ex.map((a) => a.score / a.total * 100), { suffix: '%', labels: ex.map((a, i) => String(i + 1)) }) : h('p', { class: 'muted small' }, 'Mashq bajarilganda shu yerda foizlar chiqadi.')),
-    h('div', { class: 'card' }, h('h3', null, 'XP o‘sishi'), xpPts.length ? lineChart(xpPts) : h('p', { class: 'muted small' }, 'Birinchi qadamdan keyin chiziq o‘sa boshlaydi.')),
+    h('div', { class: 'card' }, h('h3', null, 'Bosib o‘tilgan yo‘l'), xpPts.length ? lineChart(xpPts) : h('p', { class: 'muted small' }, 'Birinchi qadamdan keyin chiziq o‘sa boshlaydi.')),
     h('div', { class: 'card' }, h('h3', null, 'Mock imtihonlar'), (mocks.length || p.paper.length) ? barChart(mocks.map((a) => a.score).concat(p.paper.map((x) => x.total)), { max: 45, color: 'var(--gold-b)', labels: mocks.map(() => 'onlayn').concat(p.paper.map(() => 'qog‘oz')) }) : h('p', { class: 'muted small' }, 'Mock imtihon topshirilgach, ballar shu yerda ko‘rinadi (45 balldan).')),
     h('div', { class: 'card' }, h('h3', null, 'Yo‘nalishlar bo‘yicha'), areaPct.map(([a, v]) => h('div', { class: 'skill' }, h('div', { class: 'row between' }, h('span', null, M.AREA[a]), h('span', { class: 'muted' }, v == null ? '—' : v + '%')), h('div', { class: 'prog' }, h('i', { style: `width:${v || 0}%` }))))),
     h('div', { class: 'card' }, h('h3', null, '12 haftalik faollik'), calendar(p.days), h('p', { class: 'tiny muted', style: 'margin:10px 0 0' }, 'Har bir katak — bitta kun. Yashil — platformaga kirgan kun.')),
@@ -586,7 +636,7 @@ async function drawCert(m, me, teacher, num, res) {      // res: [«12/45», wha
   x.fillStyle = '#3E5149'; x.font = SAN(500, 38); x.fillText('quyidagi topshiriqni to‘liq yakunlagani uchun beriladi:', W / 2, 850);
   x.fillStyle = '#0F2A21'; fs = 58; x.font = SAN(750, fs); while (x.measureText(`«${m.title}»`).width > 1600 && fs > 34) { fs -= 2; x.font = SAN(750, fs); } x.fillText(`«${m.title}»`, W / 2, 935);
   /* stats */
-  const stats = [[`${m.steps.length}`, 'qadam'], [`${m.steps.length * m.xp}`, 'XP'], res, [M.fmtDate(new Date()), 'sana']].filter(Boolean), gap = stats.length > 3 ? 360 : 420;
+  const stats = [[`${m.steps.length}`, 'qadam'], [`${m.steps.length * m.xp}`, 'km'], res, [M.fmtDate(new Date()), 'sana']].filter(Boolean), gap = stats.length > 3 ? 360 : 420;
   stats.forEach(([b, s], i) => { const cx = W / 2 + (i - (stats.length - 1) / 2) * gap; x.fillStyle = '#0E7C5A'; x.font = SAN(800, 52); x.fillText(b, cx, 1060); x.fillStyle = '#66786F'; x.font = SAN(600, 28); x.fillText(s, cx, 1102); });
   /* signature + number */
   x.textAlign = 'left'; x.fillStyle = '#66786F'; x.font = SAN(600, 28); x.fillText('Ustoz', 220, 1206);

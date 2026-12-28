@@ -53,7 +53,7 @@ const NOBODY = 'Kamida bitta guruh yoki «Hamma» ni tanlang.';
 
 function publishOne(mt, maps, groups) {
   const pk = groupPicker(groups, groups.filter(Boolean).length === 1 ? groups : [], false), err = h('div', { class: 'err' }), go = h('button', { class: 'btn grow' }, 'Guruhga berish');
-  const md = M.modal({ title: 'Guruhga berish', body: [h('p', null, h('b', null, mt.title), h('br'), h('span', { class: 'small muted' }, `${mt.steps.length} qadam${mt.xp ? ` × ${mt.xp} XP` : ''}`)),
+  const md = M.modal({ title: 'Guruhga berish', body: [h('p', null, h('b', null, mt.title), h('br'), h('span', { class: 'small muted' }, `${mt.steps.length} qadam${mt.xp ? ` × ${mt.xp} km` : ''}`)),
     mt.status === 'draft' ? h('div', { class: 'proof' }, icon('info'), h('div', null, `Material hali tasdiqlanmagan: o‘quvchilar ${label()} ko‘radi.`)) : null,
     h('h4', null, 'Kimlar ko‘radi?'), pk.el, err], foot: [h('button', { class: 'btn ghost', onclick: () => md.close() }, 'Bekor qilish'), go] });
   go.onclick = async () => { const v = pk.get(); if (!audience(v)) { err.textContent = NOBODY; return; }
@@ -121,7 +121,7 @@ async function viewLibrary() {
   const libCard = (mt) => h('div', { class: 'libcard' },
     h('div', { class: 'sw', style: `background:${BANNER[mt.banner] || BANNER.emerald}` }, icon(mt.area ? 'scale' : mt.role === 'landing' ? 'spark' : 'clock')),
     h('div', { style: 'min-width:0' }, h('div', { class: 'row', style: 'gap:6px;margin-bottom:4px' }, h('span', { class: 'badge' }, mt.role === 'landing' ? 'Bosh sahifa sinovi' : M.AREA_S[mt.area]), stBadge(mt), mt.maps ? h('span', { class: 'badge new' }, `${mt.maps} ta topshiriqda`) : null),
-      h('h3', null, mt.title), M.many() && !M.invited() && mt.open ? h('span', { class: 'badge', style: 'margin-bottom:4px' }, 'boshqa ustozlarga ochiq') : null, gives(mt) ? null : h('p', { class: 'small muted', style: 'margin:0 0 4px' }, 'Tekshirilmagan: o‘quvchilarga berilmaydi.'), h('div', { class: 'small muted' }, kindsOf(mt.sections), mt.role === 'study' ? ` · ${mt.steps.length} qadam × ${mt.xp} XP` : '')),
+      h('h3', null, mt.title), M.many() && !M.invited() && mt.open ? h('span', { class: 'badge', style: 'margin-bottom:4px' }, 'boshqa ustozlarga ochiq') : null, gives(mt) ? null : h('p', { class: 'small muted', style: 'margin:0 0 4px' }, 'Tekshirilmagan: o‘quvchilarga berilmaydi.'), h('div', { class: 'small muted' }, kindsOf(mt.sections), mt.role === 'study' ? ` · ${mt.steps.length} qadam × ${mt.xp} km` : '')),
     h('div', { class: 'acts' }, h('a', { style: TALL, class: 'btn sm ghost', href: '#/t/material/' + mt.id }, icon('eye', 's'), 'Ko‘rib chiqish'),
       mt.role === 'study' && gives(mt) ? h('button', { style: TALL, class: 'btn sm', onclick: () => publishOne(mt, maps, groups) }, icon('send', 's'), 'Guruhga berish') : null,
       M.invited() ? null : h('button', { style: TALL, class: 'btn sm soft', onclick: () => approve(mt) }, icon('check', 's'), mt.status === 'approved' ? 'Tasdiqni bekor qilish' : 'Tasdiqlash')));
@@ -129,11 +129,11 @@ async function viewLibrary() {
     h('div', { class: 'sw', style: `background:${BANNER[m.banner] || BANNER.emerald}` }, icon('map')),
     h('div', { style: 'min-width:0' }, h('div', { class: 'row', style: 'gap:6px;margin-bottom:4px' }, m.hidden ? h('span', { class: 'badge bad' }, 'yashirin') : h('span', { class: 'badge done' }, 'ko‘rinadi'),
         m.everyone ? h('span', { class: 'badge new' }, ALL()) : null, m.groups.map((g) => h('span', { class: 'badge' }, g || 'Guruhsiz'))),
-      h('h3', null, m.title), h('div', { class: 'small muted' }, `${m.steps.length} qadam × ${m.xp} XP · ${m.started} boshlagan · ${m.finished} tugatgan · ${M.fmtDate(m.created)}`)),
+      h('h3', null, m.title), h('div', { class: 'small muted' }, `${m.steps.length} qadam × ${m.xp} km · ${m.started} boshlagan · ${m.finished} tugatgan · ${M.fmtDate(m.created)}`)),
     h('div', { class: 'acts' }, ro ? null : h('button', { style: TALL, class: 'btn sm ghost', onclick: () => mapEditor(study.filter((mt) => gives(mt) || m.steps.some((st) => st.m === mt.id)), groups, m) }, icon('pen', 's'), 'Tahrirlash'),
       ro && m.hidden ? null : h('button', { style: TALL, class: 'btn sm soft', onclick: async () => { try { await call('t_map_hide', { p_id: m.id, p_hidden: !m.hidden }); M.toast(m.hidden ? 'Topshiriq ko‘rinadi' : 'Topshiriq yashirildi', 'ok'); M.route(true); } catch (e) { M.toast(M.msgOf(e), 'bad'); } } }, icon(m.hidden ? 'eye' : 'eyeoff', 's'), m.hidden ? 'Ko‘rsatish' : 'Yashirish'),
       h('button', { style: TALL, class: 'btn sm danger soft', onclick: async () => {
-        if (!(await M.confirm(`«${m.title}» topshirig‘i o‘chirilsinmi? O‘quvchilarning bu topshiriqdagi qadamlari va XP si ham o‘chadi. Mashq natijalari profilda qoladi.`, 'O‘chirish', true))) return;
+        if (!(await M.confirm(`«${m.title}» topshirig‘i o‘chirilsinmi? O‘quvchilarning bu topshiriqdagi qadamlari va shu yerda bosib o‘tgan km lari ham o‘chadi. Mashq natijalari profilda qoladi.`, 'O‘chirish', true))) return;
         try { await call('t_map_delete', { p_id: m.id }); M.toast('Topshiriq o‘chirildi', 'ok'); M.route(true); } catch (e) { M.toast(M.msgOf(e), 'bad'); } } }, icon('trash', 's'), 'O‘chirish')));
   const isMockMap = (m) => mocks.length > 0 && m.area === 0 && m.steps.length === 1 && m.steps[0].k === 'mock', isDrillMap = (m) => m.steps.length > 0 && m.steps.every((s) => codeOf(s.m));
   const fold = (title, list) => (list.length ? h('details', { class: 'mapgrp' }, h('summary', null, title, ' ', h('span', { class: 'badge' }, list.length)), list.map(mapRow)) : null);
@@ -184,7 +184,8 @@ function mapEditor(study, groups, m) {
   const err = h('div', { class: 'err' }), go = h('button', { class: 'btn grow' }, 'Saqlash');
   const md = M.modal({ title: m ? 'Topshiriqni tahrirlash' : 'Yangi topshiriq', full: true, body: [
     h('label', { class: 'field' }, h('span', null, 'Nomi'), ttl), h('label', { class: 'field' }, h('span', null, 'Izoh'), note),
-    h('div', { class: 'row nw' }, h('label', { class: 'field grow' }, h('span', null, 'Yo‘nalish'), area), h('label', { class: 'field', style: 'width:120px' }, h('span', null, 'XP / qadam'), xp)),
+    h('div', { class: 'row nw' }, h('label', { class: 'field grow' }, h('span', null, 'Yo‘nalish'), area), h('label', { class: 'field', style: 'width:120px' }, h('span', null, 'km / qadam'), xp)),
+    h('p', { class: 'small muted', style: 'margin:-4px 0 14px' }, 'O‘quvchi har bir qadamni bajarganda shuncha km oldinga siljiydi.'),
     h('label', { class: 'field' }, h('span', null, 'Rang'), banner),
     m && (m.started || m.finished) ? h('div', { class: 'proof' }, icon('info'), h('div', null, 'Bu topshiriqni o‘quvchilar boshlagan. Qadamlar tartibini o‘zgartirsangiz, ularning belgilari qadam raqami bo‘yicha qoladi.')) : null,
     h('h4', null, 'Qadamlar'), list, pick, h('h4', { style: 'margin-top:16px' }, 'Kimlar ko‘radi?'), pk.el, err],

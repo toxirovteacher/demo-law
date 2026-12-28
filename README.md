@@ -1,8 +1,8 @@
 # DEMO-LAW · Huquqshunoslik
 
 A learning platform for a law teacher's centre (Huquq va davlat asoslari). Students study lessons that keep the
-law text unchanged, use flashcards and exercises, sit timed mock exams, and follow journey maps with XP, rankings
-and certificates. The teacher has a panel for students, assignments and results, plus a phone-camera scanner for
+law text unchanged, use flashcards and exercises, sit timed mock exams, and follow journey maps where every finished
+step adds kilometres, with a class race and certificates. The teacher has a panel for students, assignments and results, plus a phone-camera scanner for
 printed answer sheets.
 
 - **Static site** (this repo, served by GitHub Pages) + **Supabase** (Postgres) backend.

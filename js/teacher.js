@@ -52,7 +52,7 @@ async function viewStudents() {
   let group = LS.get('tgrp') || '', sort = LS.get('tsort') || 'name', shownNow = [];
   const q = h('input', { class: 'inp', placeholder: 'Ism, ID yoki telefon bo‘yicha qidirish', id: 'stuSearch', oninput: () => draw() });
   const chips = h('div', { class: 'chips' }), sorts = h('div', { class: 'chips' }), box = h('div', { class: 'card', style: 'padding:6px 14px' }), trialBox = h('div');
-  const SORTS = [['name', 'Ism'], ['xp', 'XP'], ['seen', 'Oxirgi kirish'], ['avg', 'O‘rtacha %'], ['pw', 'Parolsizlar']];
+  const SORTS = [['name', 'Ism'], ['xp', 'km'], ['seen', 'Oxirgi kirish'], ['avg', 'O‘rtacha %'], ['pw', 'Parolsizlar']];
   function draw() {
     const groups = groupsOf(list); if (group && !groups.includes(group)) group = '';
     fill(chips, h('button', { class: 'chip' + (group ? '' : ' on'), onclick: () => { group = ''; LS.del('tgrp'); draw(); } }, `Hammasi (${list.length})`),
@@ -67,7 +67,7 @@ async function viewStudents() {
       h('div', { style: 'min-width:0' }, h('div', { class: 'nm' }, s.name, s.active ? null : h('span', { class: 'badge bad', style: 'margin-left:6px' }, 'nofaol'), s.trial ? h('span', { class: 'badge', style: 'margin-left:6px' }, 'sinov') : null),
         h('div', { class: 'meta' }, h('span', { class: 'num' }, 'ID ' + s.id), h('span', null, s.group || 'Guruhsiz'), s.pw ? h('span', { style: 'color:var(--ok)' }, icon('key', 's'), 'parol bor') : h('span', { style: 'color:var(--warn)' }, icon('key', 's'), 'parol yo‘q'),
           h('span', null, icon('flame', 's'), s.streak), h('span', null, `${s.steps} qadam`), s.avg != null ? h('span', null, `${s.avg}%`) : null, h('span', null, M.ago(s.seen)))),
-      h('div', { class: 'right row nw' }, h('div', null, h('b', null, s.xp + ' XP'), h('small', { class: 'muted' }, `${s.place}-o‘rin`)),
+      h('div', { class: 'right row nw' }, h('div', null, h('b', null, s.xp + ' km'), h('small', { class: 'muted' }, `${s.place}-o‘rin`)),
         s.phone ? h('a', { class: 'callbtn', href: telLink(s.phone), 'aria-label': 'Qo‘ng‘iroq', onclick: (e) => e.stopPropagation() }, icon('phone', 's')) : null)))
       : h('div', { class: 'empty' }, icon('users'), h('p', null, list.length ? 'Hech kim topilmadi.' : 'Hali o‘quvchi yo‘q. «O‘quvchi qo‘shish» tugmasini bosing.')));
   }
@@ -197,7 +197,7 @@ async function viewStudent(id) {
   fill(main,
     h('div', { class: 'card' }, h('div', { class: 'row nw', style: 'gap:14px' }, M.ava(me.avatar, me.xp), h('div', { class: 'grow' }, h('h2', { style: 'margin:0' }, me.name),
         h('div', { class: 'muted small' }, `${me.group || 'Guruhsiz'} · ID ${me.id} · ${lv.name}`)), me.phone ? h('a', { class: 'callbtn', href: telLink(me.phone), 'aria-label': 'Qo‘ng‘iroq' }, icon('phone', 's')) : null),
-      h('div', { class: 'kpis', style: 'margin-top:14px' }, [[me.xp, 'XP'], [me.streak.cur, 'seriya'], [me.streak.total, 'jami kun'], [d.maps.reduce((s, m) => s + m.done, 0), 'qadam']].map(([b, s]) => h('div', null, h('b', null, b), h('span', null, s)))),
+      h('div', { class: 'kpis', style: 'margin-top:14px' }, [[me.xp, 'km'], [me.streak.cur, 'seriya'], [me.streak.total, 'jami kun'], [d.maps.reduce((s, m) => s + m.done, 0), 'qadam']].map(([b, s]) => h('div', null, h('b', null, b), h('span', null, s)))),
       h('p', { class: 'small muted', style: 'margin:12px 0 0' }, `Oxirgi kirish: ${M.ago(me.seen)} · Qo‘shilgan: ${M.fmtDate(me.created)}`)),
     h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h3', { style: 'margin:0' }, 'Parol'), me.pw ? h('span', { class: 'badge done' }, 'yaratilgan') : h('span', { class: 'badge warn' }, 'hali yaratilmagan')),
       h('p', { class: 'small muted' }, me.pw ? (M.many() ? 'O‘quvchi parolni unutsa, unga yangi kirish kodi bering.' : 'O‘quvchi parolni unutsa, uni o‘chiring — keyingi kirishda yangisini yaratadi. Barcha qurilmalardagi kirish yopiladi.') : me.code ? 'O‘quvchi ID va shu kod bilan birinchi marta kirib, o‘z parolini yaratadi.' : 'O‘quvchi ID bilan birinchi kirganda parol yaratadi.'),
@@ -216,7 +216,7 @@ async function viewStudent(id) {
         try { await call('t_student_update', { p_id: me.id, p_name: nm.value, p_group: gr.value, p_active: act.checked }); await call('t_student_phone', { p_id: me.id, p_phone: ph.value }); S.students = null; M.toast('Saqlandi', 'ok'); M.planFresh(true); M.route(true); }
         catch (e) { fill(err, M.planWhy(e) || M.msgOf(e)); } } }, 'Saqlash')),
     h('button', { class: 'btn danger soft block', onclick: async () => {
-      if (!(await M.confirm(`${me.name} o‘chirilsinmi? Uning barcha natijalari, XP va qadamlari ham o‘chadi.`, 'O‘chirish', true))) return;
+      if (!(await M.confirm(`${me.name} o‘chirilsinmi? Uning barcha natijalari, qadamlari va bosib o‘tgan km lari ham o‘chadi.`, 'O‘chirish', true))) return;
       try { await call('t_student_delete', { p_id: me.id }); M.planFresh(true); M.toast('O‘chirildi', 'ok'); location.hash = '#/t/oquvchilar'; } catch (e) { M.toast(M.msgOf(e), 'bad'); } } }, icon('trash', 's'), 'O‘quvchini o‘chirish'));
 }
 
@@ -234,9 +234,10 @@ async function viewRanking() {
     fill(chips, groups.map((x) => h('button', { class: 'chip' + (x === g ? ' on' : ''), onclick: () => { g = x; LS.set('rgrp', x); draw(); } }, x || 'Guruhsiz')));
     if (g == null) { fill(box, h('div', { class: 'card empty' }, icon('trophy'), h('p', null, 'Hali o‘quvchi yo‘q.'))); return; }
     const rows = await call('t_ranking', { p_group: g });
-    const pod = (x, cls) => x ? h('div', { class: 'p ' + cls }, M.ava(x.avatar, x.xp, x.rank === 1 ? 'l' : ''), h('div', { class: 'nm' }, x.name), h('div', { class: 'xp' }, x.xp + ' XP'), h('div', { class: 'st' }, x.rank)) : h('div');
-    fill(box, rows.some((x) => x.xp > 0) ? h('div', { class: 'podium' }, pod(rows[1], 'p2'), pod(rows[0], 'p1'), pod(rows[2], 'p3')) : null,
-      h('div', { class: 'rlist' }, rows.map((x) => h('a', { class: 'rrow', href: '#/t/oquvchi/' + x.id, style: 'text-decoration:none;color:var(--ink)' }, h('span', { class: 'pl' }, x.rank), M.ava(x.avatar, x.xp, 's'), h('span', { class: 'nm' }, x.name), h('span', { class: 'xp' }, x.xp + ' XP')))));
+    fill(box, rows.length ? M.race(rows, { n: 8 }) : null,
+      h('div', { class: 'rlist' }, rows.map((x) => h('a', { class: 'rrow', href: '#/t/oquvchi/' + x.id, style: 'text-decoration:none;color:var(--ink)' }, h('span', { class: 'pl' }, x.rank), M.ava(x.avatar, x.xp, 's'), h('span', { class: 'nm' }, x.name), h('span', { class: 'xp' }, x.xp + ' km')))),
+      rows.length ? h('p', { class: 'small muted center', style: 'margin-top:14px' }, M.KMRULE) : null);
+    M.raceGo(box, rows.map(() => 0));
   };
   fill(main, chips, box); draw();
 }

@@ -80,13 +80,12 @@ function strip(shots) {
 const mockCards = (mats, say, btn) => { const l = mats.filter((m) => !m.area), card = (t, draft) => h('article', { class: 'mat' + (btn ? ' mock' : '') }, h('h3', null, t), h('p', null, say, draft ? ' Savollar ustoz tekshiruvida.' : null), btn ? btn() : null); return l.length > 3 ? [card(`${l.length} ta mock imtihon`, l.some((m) => m.status === 'draft'))] : l.map((m) => card(m.title, m.status === 'draft')); };
 
 /* ------------------------------------------------------------ #/ : one test question with two answers */
-const door = (letter, cls, href, who, say, ...src) => h('a', { class: 'door ' + cls, href }, h('span', { class: 'say' }, h('i', { class: 'bub', 'aria-hidden': 'true' }, letter), h('b', null, who), h('span', null, say)), src.map((x) => h('img', { src: x, alt: '' })));
+const door = (letter, cls, href, who, say) => h('a', { class: 'door ' + cls, href }, h('span', { class: 'say' }, M.bubble(letter), h('b', null, who), h('span', null, say)));
 async function viewFront() {
-  const lp = blank('lp-f', `${brand()} — Huquqshunoslik`, [['#/qollanma', 'Bepul qo‘llanma'], ['#/qonunlar', 'Imtihon uchun qonunlar']]);
-  lp.append(h('section', { class: 'lp-sec lp-front' }, h('h1', null, 'Huquqshunoslik imtihoniga tizimli tayyorgarlik'), h('p', { class: 'men', 'aria-hidden': 'true' }, 'Men . . .'),
-    h('div', { class: 'doors' }, door('A', 'for-t', '#/ustozlar', 'Ustozman', 'Guruhimni imtihonga tayyorlayapman', 'img/teacher-results-d.webp'),
-      door('B', 'for-s', '#/oquvchilar', 'O‘quvchiman', 'Milliy sertifikatga tayyorlanyapman', 'img/shot-mock.webp', 'img/shot-home.webp'))),
-    foot([['#/qollanma', 'Bepul qo‘llanma'], ['#/qonunlar', 'Imtihon uchun qonunlar']]));
+  const again = !!document.querySelector('.lp-front'), lp = blank('lp-f', `${brand()} — Huquqshunoslik`, [['#/qollanma', 'Bepul qo‘llanma'], ['#/qonunlar', 'Imtihon uchun qonunlar']]);
+  const men = M.men(), doors = h('div', { class: 'doors' }, door('A', 'for-t', '#/ustozlar', 'Ustozman', 'Guruhimni imtihonga tayyorlayapman'), door('B', 'for-s', '#/oquvchilar', 'O‘quvchiman', 'Milliy sertifikatga tayyorlanyapman'));
+  lp.append(h('section', { class: 'lp-sec lp-front' }, h('h1', null, 'Huquqshunoslik imtihoniga tizimli tayyorgarlik'), men, doors), foot([['#/qollanma', 'Bepul qo‘llanma'], ['#/qonunlar', 'Imtihon uchun qonunlar']]));
+  M.twoDoors(men, doors, again);   // the question answers itself, twice, then rests (scene.js); the page drawn again, with the other colours, does not start it anew
 }
 
 /* ------------------------------------------------------------ #/ustozlar : what a teacher gets, and how to ask for it */
@@ -101,7 +100,7 @@ async function viewForTeachers() {
       inside ? null : h('p', { class: 'who' }, sale ? 'Namunani ro‘yxatdan o‘tmasdan ko‘rasiz.' : 'Ro‘yxatdan o‘tmasdan ko‘rasiz.'),
       write || inside || sale ? null : h('p', { class: 'who' }, 'Kabinetingiz yo‘qmi? Uni ' + M.whoOpens()),
       h('p', { class: 'who' }, 'O‘quvchimisiz? ', h('a', { href: '#/oquvchilar' }, 'O‘quvchilar sahifasi'))),
-    h('div', { class: 'lp-shot', 'aria-hidden': 'true' }, h('img', { class: 'lap', src: 'img/teacher-results-d.webp', alt: '' }), h('img', { class: 'ph', src: 'img/teacher-camera-m.webp', alt: '' })))));
+    M.oneScene('scan', 'a'))));
   lp.append(h('section', { class: 'lp-sec', id: 'qogoz' }, h('h2', null, 'Qog‘oz testni telefon tekshiradi'),
     strip([['img/varaqa.webp', '1. O‘quvchi varaqani to‘ldiradi'], ['img/teacher-camera-m.webp', '2. Telefon 1–35-javoblarni tekshiradi'], ['img/teacher-tekshir-m.webp', '3. Yozma javoblarni siz tasdiqlaysiz']]),
     h('p', { class: 'more' }, 'O‘z testingizni ham tekshirasiz: 35 ta yopiq, 10 ta ochiq savol. Kalitni o‘zingiz kiritasiz.'),
@@ -134,8 +133,8 @@ async function tellTeacher() {
 async function viewForStudents() {
   const info = S.info || {}, mats = info.materials || [], write = M.many() ? null : ask(), name = M.many() ? '' : nice(info.teacher), [cab, mine] = entry('s')   /* several teachers: everybody asks the own one */, inside = cab === '#/s', exam = M.examCard(), topics = mats.some((m) => m.area && !/^\d\.\d /.test(m.title));
   const lp = blank('lp-s', `${brand()} — o‘quvchilar uchun`, [info.quiz ? ['#sinov', '1 daqiqalik sinov'] : null, exam ? ['#sana', 'Keyingi imtihon'] : null, ['#/qonunlar', 'Qonunlar'], ['#ichida', 'Platforma ichida'], ['#/ustozlar', 'Ustozlar uchun']], 's');
-  const phones = h('div', { class: 'lp-phones', 'aria-hidden': 'true' }, (topics ? ['shot-mock', 'shot-home'] : ['shot-reyting', 'shot-mock']).map((x) => h('img', { src: `img/${x}.webp`, alt: '' }))); let visual = phones, quizGo = null;   // only what is there: lessons show once topics are assigned
-  if (info.photo) { visual = h('div', { class: 'lp-photo' }); rpc('landing_photo').then((src) => { if (src) fill(visual, h('img', { src, alt: name ? `Ustoz ${name}` : 'Ustoz' })); else visual.replaceWith(phones); }).catch(() => visual.replaceWith(phones)); }
+  let visual, quizGo = null; const moving = () => { if (!visual || visual.isConnected) { const s = M.oneScene('score', 'b'); if (visual) visual.replaceWith(s); return s; } };
+  if (info.photo) { visual = h('div', { class: 'lp-photo' }); rpc('landing_photo').then((src) => { if (src) fill(visual, h('img', { src, alt: name ? `Ustoz ${name}` : 'Ustoz' })); else moving(); }).catch(moving); } else visual = moving();
   lp.append(h('section', { class: 'lp-sec lp-hero' },
     h('div', null, h('h1', null, 'Huquqshunoslik imtihoniga telefoningizda tayyorlaning'),
       h('p', { class: 'lead' }, 'Milliy sertifikat imtihonidagidek 45 ta savol, 90 daqiqa. Kirish uchun ustozingiz bergan 5 xonali ID kerak.'),
