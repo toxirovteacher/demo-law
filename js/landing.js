@@ -151,7 +151,7 @@ async function viewForStudents() {
     inside || !ask() ? null : h('article', { class: 'mat' }, h('h3', null, 'Ustozingizga ayting'),   // only while a teacher who gets interested can reach the owner
       h('button', { class: 'btn ghost', type: 'button', id: 'tellTeacher', onclick: tellTeacher }, icon('send', 's'), 'Ustozimga yuborish')))));
   lp.append(h('section', { class: 'lp-sec', id: 'ichida' }, h('h2', null, 'Platforma ichida'),
-    strip(topics ? [['img/shot-map.webp', 'Xarita: darslar, kartochkalar, mashqlar'], ['img/shot-lesson.webp', 'Dars: qonunning asl matni'], ['img/shot-mock.webp', 'Mock imtihon natijasi va tahlili']]
+    strip(topics ? [['img/shot-map.webp', 'Topshiriq: darslar, kartochkalar, mashqlar'], ['img/shot-lesson.webp', 'Dars: qonunning asl matni'], ['img/shot-mock.webp', 'Mock imtihon natijasi va tahlili']]
       : [['img/shot-start.webp', 'Imtihondagidek 90 daqiqa'], ['img/shot-mock.webp', 'Natija va xatolar tahlili'], ['img/shot-reyting.webp', 'Guruhdagi o‘rningiz']])));
   lp.append(foot([['#/', 'Bosh sahifa'], ['#/ustozlar', 'Ustozlar uchun']]));
 }

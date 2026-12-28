@@ -22,6 +22,16 @@ const curTest = () => { const id = LS.get('test'); return (S.tests || []).find((
 const subnav = (cur) => h('div', { class: 'seg', style: 'margin-bottom:14px' }, [['t/qogoz', 'Natijalar'], ['t/skaner', 'Tekshirish'], ['t/testlar', 'Testlar']].map(([p, l]) => h('button', { class: cur === p ? 'on' : '', onclick: () => { location.hash = '#/' + p; } }, l)));
 const page = (cur, title) => { const main = M.page({ title, tabs: 'teacher' }); if (!M.demo) main.append(subnav(cur)); return main; };
 
+/* no paper test yet: the ready Mock test 1 first (its key is filled in there), an own key typed by hand second. Only what this teacher may do now */
+async function noTest() {
+  if (M.invited()) await M.planReady();
+  const box = (...x) => h('div', { class: 'card empty', id: 'noTest' }, icon('doc'), h('h3', null, 'Hali test yo‘q'), x);
+  if (M.readOnly()) return box(h('p', null, 'Kabinet faqat o‘qish uchun ochiq.'), h('a', { class: 'btn', href: '#/t/obuna' }, 'Obuna sahifasi'));
+  const ready = (await call('t_materials').catch(() => [])).some((x) => x.id === 'mock-1' && x.give !== false);
+  return box(ready ? [h('p', null, 'Kalit tayyor, javoblarni kiritish shart emas.'), h('a', { class: 'btn block', id: 'readyTest', href: '#/t/material/mock-1' }, 'Mock test 1 dan yaratish')] : h('p', null, 'Tekshirish uchun javoblar kaliti kerak.'),
+    h('button', { class: 'btn block' + (ready ? ' ghost' : ''), id: 'newTest', style: 'margin-top:10px', onclick: () => testEditor(null) }, 'O‘z testim (kalitni o‘zim kiritaman)'));
+}
+
 /* ------------------------------------------------------------ worker + camera */
 const OMRW = {
   w: null, seq: 0, pend: new Map(),
@@ -102,7 +112,7 @@ function cropCanvas(res, box, pad = 1.2) {
 async function viewScan() {
   const main = page('t/skaner', 'Qog‘oz test');
   await loadTeacher();
-  if (!S.tests.length) { main.append(h('div', { class: 'card empty' }, icon('doc'), h('h3', null, 'Avval test qo‘shing'), h('p', null, 'Tekshirish uchun javoblar kaliti kerak.'), h('a', { class: 'btn', href: '#/t/testlar' }, 'Testlar'))); return; }
+  if (!S.tests.length) { main.append(await noTest()); return; }
   let test = curTest();
   const qBox = h('div');
   const waiting = () => M.Q.mine('t_result_save');
@@ -227,7 +237,7 @@ function pickAnswer(anchor, cur, cb) {
 async function viewResults() {
   const main = page('t/qogoz', 'Qog‘oz test');
   await loadTeacher();
-  if (!S.tests.length) { main.append(h('div', { class: 'card empty' }, icon('doc'), h('h3', null, 'Hali test yo‘q'), h('a', { class: 'btn', href: '#/t/testlar' }, 'Test qo‘shish'))); return; }
+  if (!S.tests.length) { main.append(await noTest()); return; }
   let test = curTest();
   const body = h('div');
   const sel = h('select', { class: 'inp', id: 'resSel', onchange: () => { LS.set('test', sel.value); test = curTest(); draw(true); } }, S.tests.map((t) => h('option', { value: t.id, selected: t.id === test.id }, `${t.title} (${M.fmtDate(t.date)})`)));
@@ -314,10 +324,9 @@ async function viewTests() {
   await loadTeacher(true);
   const list = h('div', { class: 'lastres', id: 'testList' });
   for (const t of S.tests) list.append(h('div', { class: 'li', style: 'cursor:pointer', onclick: () => testEditor(t) }, icon('doc', 's'),
-    h('div', { class: 't' }, h('b', null, t.title), h('small', null, `${M.fmtDate(t.date)}, ${t.n} ta natija` + (t.avg != null ? `, o‘rtacha ${t.avg}` : ''))),
-    t.released ? h('span', { class: 'badge done' }, 'e’lon qilingan') : h('span', { class: 'badge' }, 'yashirin')));
-  if (!S.tests.length) list.append(h('p', { class: 'muted center' }, 'Hali test yo‘q.'));
-  main.append(h('button', { class: 'btn block', id: 'newTest', style: 'margin-bottom:12px', onclick: () => testEditor(null) }, icon('plus', 's'), 'Yangi test'), h('div', { class: 'card' }, list),
+    h('div', { class: 't' }, h('b', null, t.title), h('small', { style: 'display:block' }, `${M.fmtDate(t.date)}, ${t.n} ta natija` + (t.avg != null ? `, o‘rtacha ${t.avg}` : '')),
+      h('span', { class: 'badge' + (t.released ? ' done' : ''), style: 'white-space:normal;margin-top:6px' }, t.released ? 'e’lon qilingan' : 'natijalar o‘quvchilarga ko‘rinmaydi'))));
+  main.append(...(S.tests.length ? [h('button', { class: 'btn block', id: 'newTest', style: 'margin-bottom:12px', onclick: () => testEditor(null) }, icon('plus', 's'), 'Yangi test'), h('div', { class: 'card' }, list)] : [await noTest()]),
     h('div', { class: 'card small' }, h('b', null, 'Javoblar varaqasi. '), 'Har bir test uchun bir xil varaq: 1–35 doirachalar (A–D), 36–45 yozma javob. ', h('a', { href: 'javoblar-varaqasi.pdf', target: '_blank', rel: 'noopener' }, 'PDF ni yuklab olish (A4)')));
 }
 function testEditor(t) {

@@ -46,6 +46,9 @@ M.xato = {
 };
 const stateOf = (m) => (m.done.length >= m.steps.length ? 'done' : m.done.length ? 'go' : 'new');
 const BADGE = { new: ['new', 'Yangi'], go: ['go', 'Jarayonda'], done: ['done', 'Tugallangan'] };
+const isAt = (d, m, i) => { const s = m.steps[i], o = s.k === 'mock' ? M.examHome(d.maps, s.m, s.x) : null; return !!o && o.m.id === m.id && o.i === i; };      // the exam that is going on (or waits) belongs to this step: the same mock may stand in two tasks
+const runAt = (d, m) => m.steps.findIndex((s, i) => s.k === 'mock' && M.examRuns(s.m, s.x) && isAt(d, m, i));      // the step whose exam is going on right now, -1: none
+const runSay = (s) => `Imtihon davom etmoqda, soat ${M.fmtTime(M.examRuns(s.m, s.x))} gacha`;
 const nextStep = (m) => { for (let i = 0; i < m.steps.length; i++) if (!m.done.includes(i)) return i; return m.steps.length; };
 
 /* ------------------------------------------------------------ the student's own numbers (home and Tahlil)
@@ -87,7 +90,7 @@ function heroCard(d) {
   const hr = new Date().getHours(), hi = hr < 11 ? 'Xayrli tong' : hr < 17 ? 'Salom' : 'Xayrli kech';
   const lvPct = lv.to ? Math.round((me.xp - lv.from) / (lv.to - lv.from) * 100) : 100;
   const daysLeft = guest && me.until ? Math.max(0, Math.ceil((new Date(me.until) - Date.now()) / 864e5)) : null;
-  const cta = guest ? 'Hamma uchun ochilgan xaritalar. Guruhga qo‘shilish uchun ustozga yozing.'
+  const cta = guest ? 'Hamma uchun ochilgan topshiriqlar. Guruhga qo‘shilish uchun ustozga yozing.'
     : me.gap ? `🎯 Keyingi o‘ringa ${me.gap} XP qoldi` : !me.xp ? '⚡ Birinchi XP’ni hozir oling' : me.of > 1 ? '🏆 Guruhda birinchisiz — shunday davom eting!' : '🏆 Guruh reytingida birinchisiz';
   const xpB = h('b', { class: 'num' }, me.xp);
   const el = h('section', { class: 'sthero' },
@@ -109,26 +112,32 @@ function heroCard(d) {
   setTimeout(() => countUp(xpB, 'xpseen:' + me.id, me.xp), 120);
   return el;
 }
-/* the map to continue: the unfinished one with the newest checked result, else one already started, else the first */
+/* are the full answers of the last hand-in still on this phone, and the step they belong to (none while its questions are paused: the page would be closed) */
+const answersKept = (mt, x) => !!LS.get(M.exKey('korib', mt, x));
+const lastAt = (d, mt, x) => { const l = LS.json(M.exKey('mocklast', mt, x), null) || {}, is = (m, i) => { const s = m.steps[i]; return !!s && s.k === 'mock' && s.m === mt && s.x === x; }, m = d.maps.find((y) => y.id === l.map && is(y, l.step)); return m && !m.paused ? `#/s/o/${m.id}/${l.step}` : null; };
+/* the map to continue: the one whose exam is running, else the unfinished one with the newest checked result, else one already started, else the first;
+   for somebody who has not begun anything the first one that does not open with a 90-minute mock */
 function nextCard(d, p) {
-  const open = d.maps.filter((m) => m.done.length < m.steps.length), atts = (p && p.attempts) || [], last = atts[0];
-  const lastLine = last ? h('p', { class: 'dn-last' }, icon('check', 's'), h('span', null, 'Oxirgi: ', h('b', null, last.title || last.mtitle || 'Mashq'), ` · ${last.score}/${last.total} · ${M.ago(last.at)}`)) : null;
-  if (!open.length) return h('section', { class: 'card dnext' }, h('div', { class: 'dn-h' }, h('span', { class: 'dn-k' }, 'Keyingi qadam')),
-    h('p', { class: 'dn-all' }, '🏆 Barcha xaritalarni tugatdingiz! Yangilarini ustoz e’lon qiladi.'), lastLine);
+  const open = d.maps.filter((m) => m.done.length < m.steps.length), atts = (p && p.attempts) || [], last = atts[0], run = d.maps.find((m) => runAt(d, m) >= 0);
+  /* the last result; of a mock it leads to its page, while the answers are still on this phone */
+  const lm = last && last.kind === 'mock' && answersKept(last.material, last.section) && !M.examHome(d.maps, last.material, last.section) ? lastAt(d, last.material, last.section) : null;
+  const lastLine = last ? h(lm ? 'a' : 'p', { class: 'dn-last', href: lm, style: lm ? 'min-height:44px' : null }, icon('check', 's'), h('span', null, 'Oxirgi: ', h('b', null, last.title || last.mtitle || 'Mashq'), ` · ${last.score}/${last.total} · ${M.ago(last.at)}`)) : null;
+  if (!open.length && !run) return h('section', { class: 'card dnext' }, h('div', { class: 'dn-h' }, h('span', { class: 'dn-k' }, 'Keyingi qadam')),
+    h('p', { class: 'dn-all' }, '🏆 Barcha topshiriqlarni tugatdingiz! Yangilarini ustoz beradi.'), lastLine);
   let m = null, bt = 0;
   for (const x of open) {
     const keys = new Set(x.steps.map((s) => s.m + ':' + s.x));
     for (const a of atts) if (keys.has(a.material + ':' + a.section)) { const t = Date.parse(a.at); if (t > bt) { bt = t; m = x; } }
   }
-  m = m || open.find((x) => x.done.length) || open[0];
-  const i = nextStep(m), s = m.steps[i], [ic, kl] = M.KIND[s.k] || ['book', 'Dars'];
+  m = run || m || open.find((x) => x.done.length) || (!atts.length && !d.maps.some((x) => x.done.length) && open.find((x) => x.steps[0].k !== 'mock')) || open[0];
+  const i = run ? runAt(d, run) : nextStep(m), s = m.steps[i], [ic, kl] = M.KIND[s.k] || ['book', 'Dars'];
   return h('section', { class: 'card dnext' },
     h('div', { class: 'dn-h' }, h('span', { class: 'dn-k' }, 'Keyingi qadam'), h('span', { class: 'dn-sec' }, AREA_T[m.area])),
-    h('a', { class: 'dn-main', href: M.isMock(m) && M.hasHub(d) ? `#/s/o/${m.id}/${i}` : `#/s/map/${m.id}?q=${i}`, onclick: () => M.snd('open') },
+    h('a', { class: 'dn-main', href: run || (M.isMock(m) && M.hasHub(d)) ? `#/s/o/${m.id}/${i}` : `#/s/map/${m.id}?q=${i}`, onclick: () => M.snd('open') },
       h('span', { class: 'dn-cov bn-' + (m.banner || 'emerald') }, icon(ic)),
-      h('span', { class: 'dn-tx' }, h('b', null, m.title), h('small', null, `${i + 1}-qadam / ${m.steps.length} · ${s.t}`),
+      h('span', { class: 'dn-tx' }, h('b', null, m.title), h('small', run ? { style: 'white-space:normal' } : null, run ? runSay(s) : `${i + 1}-qadam / ${m.steps.length} · ${s.t}`),
         h('span', { class: 'dn-meta' }, String(s.t).toLowerCase().startsWith(kl.toLowerCase()) ? null : h('em', null, kl), h('em', { class: 'xp' }, `+${m.xp} XP`), h('em', null, `${m.done.length}/${m.steps.length} bajarildi`))),
-      h('span', { class: 'dn-go' }, h('span', null, s.k === 'mock' && M.examWaits(s.m, s.x) ? 'Yuborish' : m.done.length ? 'Davom etish' : 'Boshlash'), icon('next', 's'))),
+      h('span', { class: 'dn-go' }, h('span', null, s.k === 'mock' && M.examWaits(s.m, s.x) && isAt(d, m, i) ? 'Yuborish' : run || m.done.length ? 'Davom etish' : 'Boshlash'), icon('next', 's'))),
     lastLine);
 }
 function xatoCard() {
@@ -190,27 +199,19 @@ async function viewHome() {
   const main = M.page({ title: S.info.brand || 'DEMO-LAW', sub: 'Huquqshunoslik', tabs: 'student' });
   M.loading(main);
   const [d, p] = await Promise.all([loadHome(true), rpc('s_profile', { p_token: tok() }).catch((e) => { if (e.code === 'auth') throw e; return null; }), M.mockFeed()]);
+  /* the tasks come right after the next step. A full set of mocks gets one block with a bubble per mock; topic drills get one line each */
+  const hub = M.hasHub(d), cards = d.maps.filter((m) => !(hub && M.isMock(m)) && !M.isDrill(m)), drl = M.drillHome(d, p);
+  const tasks = [1, 2, 3, 0].map((a) => { const ms = cards.filter((m) => m.area === a); return ms.length ? [h('div', { class: 'sec-h' }, h('h2', null, M.AREA[a]), h('span', null, `${ms.filter((m) => stateOf(m) === 'done').length}/${ms.length} tugallangan`)), h('div', { class: 'maps', style: 'margin-bottom:14px' }, ms.map((m) => mapCard(d, m)))] : null; });
   fill(main, heroCard(d), unsentCard(d),
-    d.maps.length ? nextCard(d, p) : h('div', { class: 'card empty' }, icon('map'), h('h3', null, 'Hali topshiriq yo‘q'), h('p', null, 'Ustoz xarita e’lon qilganda shu yerda paydo bo‘ladi.')),
+    d.maps.length ? nextCard(d, p) : h('div', { class: 'card empty' }, icon('map'), h('h3', null, 'Hali topshiriq yo‘q'), h('p', null, 'Ustoz topshiriq berganda shu yerda paydo bo‘ladi.')),
+    hub ? M.mockHome(d, p) : null, cards.length ? h('h2', { class: 'allh' }, hub || drl ? 'Darslar va topshiriqlar' : 'Barcha topshiriqlar') : null, tasks, drl,
     d.maps.length ? xatoCard() : null, p ? weekCard(d, p) : null, p && d.maps.length ? tilesCard(p) : null,
     lawLine(),
     d.paper ? h('a', { class: 'card row nw dpaper', href: '#/s/qogoz' }, icon('doc'), h('div', { class: 'grow' }, h('b', null, 'Qog‘oz test natijalari'), h('div', { class: 'small muted' }, `${d.paper} ta natija e’lon qilingan`)), icon('next')) : null);
-  if (!d.maps.length) return;
-  /* a full set of mocks gets one block with a bubble per mock; topic drills get one line each */
-  const hub = M.hasHub(d), cards = d.maps.filter((m) => !(hub && M.isMock(m)) && !M.isDrill(m)), drl = M.drillHome(d, p);
-  if (hub) main.insertBefore(M.mockHome(d, p), main.querySelector('.dxato'));
-  if (drl) main.append(drl);
-  if (cards.length) main.append(h('h2', { class: 'allh' }, hub || drl ? 'Darslar va topshiriqlar' : 'Barcha topshiriqlar'));
-  for (const a of [1, 2, 3, 0]) {
-    const ms = cards.filter((m) => m.area === a); if (!ms.length) continue;
-    const done = ms.filter((m) => stateOf(m) === 'done').length;
-    main.append(h('div', { class: 'sec-h' }, h('h2', null, M.AREA[a]), h('span', null, `${done}/${ms.length} tugallangan`)),
-      h('div', { class: 'maps' }, ms.map(mapCard)));
-  }
 }
-function mapCard(m) {
-  const st = stateOf(m), [bc, bl] = BADGE[st], pct = Math.round(m.done.length / m.steps.length * 100);
-  const href = st === 'done' ? `#/s/sert/${m.id}` : `#/s/map/${m.id}`;
+function mapCard(d, m) {
+  const run = runAt(d, m), st = run >= 0 ? 'go' : stateOf(m), [bc, bl] = BADGE[st], pct = Math.round(m.done.length / m.steps.length * 100);
+  const href = run >= 0 ? `#/s/o/${m.id}/${run}` : st === 'done' ? `#/s/sert/${m.id}` : `#/s/map/${m.id}`;
   return h('a', { class: 'mapcard', href, onclick: () => M.snd('open') },
     h('div', { class: 'ban bn-' + (m.banner || 'emerald') }, h('span', { class: 'area' }, M.AREA_S[m.area]), h('span', { class: 'badge ' + bc }, bl),
       M.svgEl(`<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${M.ICONS[m.area ? 'scale' : 'clock']}</svg>`)),
@@ -229,17 +230,18 @@ const PROOF = {
   mock: 'Mock imtihonni oxirigacha topshiring.',
 };
 async function viewMap(id) {
-  const d = await loadHome();
+  const from = location.hash, d = await loadHome(); if (location.hash !== from) return;      // gone on meanwhile: this page does not cover the next one
   const m = d.maps.find((x) => x.id === id);
   if (!m) { M.toast(M.MSG.not_found, 'bad'); location.hash = '#/s'; return; }
   const main = M.page({ title: m.title, sub: M.AREA_S[m.area], back: '#/s', tabs: 'student' });
-  const n = m.steps.length, cur = nextStep(m), finished = cur >= n;
-  main.append(h('div', { class: 'jhead bn-' + (m.banner || 'emerald') },
-    h('span', { class: 'badge', style: 'background:rgba(255,255,255,.92);color:#10261E' }, BADGE[stateOf(m)][1]),
+  const n = m.steps.length, cur = nextStep(m), finished = cur >= n, run = runAt(d, m);
+  main.append(...[h('div', { class: 'jhead bn-' + (m.banner || 'emerald') },
+    h('span', { class: 'badge', style: 'background:rgba(255,255,255,.92);color:#10261E' }, BADGE[run >= 0 ? 'go' : stateOf(m)][1]),
     h('h1', null, m.title), m.note ? h('p', null, m.note) : null,
     h('div', { class: 'prog' }, h('i', { style: `width:${Math.round(m.done.length / n * 100)}%` })),
     h('div', { class: 'row between', style: 'margin-top:8px' }, h('small', null, `${m.done.length}/${n} qadam`), h('small', null, `har qadam ${m.xp} XP`))),
-    m.draft ? h('div', { class: 'proof' }, icon('info'), h('div', null, M.draftSay('Bu materialdagi tushuntirish va savollar ustoz tekshiruvida. Qonun matnlari o‘zgarishsiz keltirilgan.'))) : null);
+    run >= 0 ? h('section', { class: 'card', id: 'mapRun' }, h('p', { style: 'margin:0 0 12px;font-weight:650' }, runSay(m.steps[run])), h('a', { class: 'btn big block', href: `#/s/o/${m.id}/${run}`, onclick: () => M.snd('open') }, icon('play', 's'), 'Davom etish')) : null,
+    m.draft ? h('div', { class: 'proof' }, icon('info'), h('div', null, M.draftSay('Bu materialdagi tushuntirish va savollar ustoz tekshiruvida. Qonun matnlari o‘zgarishsiz keltirilgan.'))) : null].filter(Boolean));
 
   /* winding path */
   const pts = []; const GAP = 172, TOP = 80;
@@ -266,7 +268,7 @@ async function viewMap(id) {
       isCur ? h('span', { class: 'here' }, 'Siz shu yerdasiz') : null, btn, h('span', { class: 'lbl' }, s.t));
     btn.onclick = () => {
       if (lock) { M.snd('lock'); M.vib([20, 30, 20]); btn.classList.remove('shake'); void btn.offsetWidth; btn.classList.add('shake'); M.toast('Avval oldingi qadamni bajaring'); return; }
-      M.snd('open'); stepSheet(m, i, done);
+      M.snd('open'); stepSheet(d, m, i, done);
     };
     wrap.append(node);
   });
@@ -283,12 +285,12 @@ async function viewMap(id) {
   if (q) {
     history.replaceState(null, '', '#/s/map/' + id);
     const i = +q[1];
-    if (m.steps[i] && (i === cur || m.done.includes(i))) setTimeout(() => { if (location.hash === '#/s/map/' + id) stepSheet(m, i, m.done.includes(i)); }, 380);
+    if (m.steps[i] && (i === cur || m.done.includes(i))) setTimeout(() => { if (location.hash === '#/s/map/' + id) stepSheet(d, m, i, m.done.includes(i)); }, 380);
   }
 }
-function stepSheet(m, i, done) {
+function stepSheet(d, m, i, done) {
   const s = m.steps[i], [ic, kl] = M.KIND[s.k] || ['book', 'Dars'];
-  const open = h('a', { class: 'btn grow', href: `#/s/o/${m.id}/${i}` }, icon('play', 's'), done ? 'Qayta ochish' : 'Ochish');
+  const open = h('a', { class: 'btn grow', href: `#/s/o/${m.id}/${i}` }, icon('play', 's'), i === runAt(d, m) ? 'Davom etish' : done ? 'Qayta ochish' : 'Ochish');
   const mark = h('button', { class: 'btn soft grow', disabled: done }, done ? 'Bajarilgan' : 'Bajardim');
   const sh = M.modal({ title: `${i + 1}-qadam`, sheet: true, body: [
     h('div', { class: 'sheet-step' }, h('div', { class: 'kind' }, icon(ic)), h('div', null, h('h3', { style: 'margin:0' }, s.t), h('div', { class: 'muted small' }, `${kl} · +${m.xp} XP`))),
@@ -340,7 +342,7 @@ function areaSection(a, d, p, paper) {
     h('div', { class: 'tlp' }, rows.map((o) => h('div', { class: 'tlp-r' }, h('span', { class: 'tlp-l' }, h('b', null, o.t, o.n >= 2 && o.pc < 60 ? h('i', { class: 'tag w' }, 'Zaif joy') : o.n >= 2 && o.pc >= 80 ? h('i', { class: 'tag s' }, 'Kuchli') : null),
       h('small', null, `${o.n} ta urinish · ${o.ok}/${o.of} to‘g‘ri`)), bar(o.pc), h('em', null, o.pc + '%')))),
     weak ? h('div', { class: 'tlw' }, h('b', null, `Zaif joy: ${weak.t}`), h('small', null, `${weak.n} ta urinishda ${weak.pc}% to‘g‘ri. Darsni qayta o‘qib, mashqni yana ishlang.`),
-      wm ? h('a', { class: 'btn sm', href: '#/s/map/' + wm.id }, 'Xaritani ochish', icon('next', 's')) : null) : null,
+      wm ? h('a', { class: 'btn sm', href: '#/s/map/' + wm.id }, 'Topshiriqni ochish', icon('next', 's')) : null) : null,
     mockLine);
 }
 function mockSection(d, p, paper) {
@@ -546,7 +548,7 @@ async function viewProfile() {
       home.paper ? h('a', { class: 'btn soft block', href: '#/s/qogoz', style: 'margin-top:8px' }, icon('doc', 's'), 'Qog‘oz test natijalari') : null),
     M.many() ? h('div', { class: 'card', id: 'myTeacher' }, me.kind === 'guest' ? null : [h('h3', null, `Ustozingiz: ${home.teacher || '—'}`), home.tg ? h('a', { class: 'btn soft block', href: 'https://t.me/' + home.tg, target: '_blank', rel: 'noopener' }, icon('send', 's'), 'Telegramda yozish') : null],
       h('div', { class: 'row', style: 'gap:4px 18px;margin-top:8px' }, h('a', { class: 'link', href: '#/maxfiylik' }, 'Maxfiylik'), me.kind === 'guest' ? null : h('button', { class: 'link', type: 'button', id: 'askDelete', onclick: () => askDelete(me, home) }, 'Ma’lumotlarimni o‘chirishni so‘rash'))) : null,
-    h('button', { class: 'btn ghost block', onclick: async () => { if (await M.confirm('Platformadan chiqilsinmi? Qayta kirish uchun ID va parolingiz kerak bo‘ladi.', 'Chiqish')) M.logoutStudent(); } }, icon('out', 's'), 'Chiqish'));
+    h('button', { class: 'btn ghost block', onclick: async () => { if (await M.confirm(`Platformadan chiqilsinmi? Qayta kirish uchun ID va parolingiz kerak bo‘ladi.${M.goes(me.id)}`, 'Chiqish')) M.logoutStudent(); } }, icon('out', 's'), 'Chiqish'));
 }
 function avatarPicker(me, gifts) {
   const grid = h('div', { class: 'avagrid' });
@@ -561,7 +563,7 @@ function avatarPicker(me, gifts) {
 }
 
 /* ------------------------------------------------------------ certificate (2000×1414 PNG drawn in the browser) */
-async function drawCert(m, me, teacher, num) {
+async function drawCert(m, me, teacher, num, res) {      // res: [«12/45», what it is], for a map that ends with a mock
   try { await Promise.all([document.fonts.load('700 80px Literata'), document.fonts.load('700 40px Golos'), document.fonts.load('500 30px Golos')]); } catch (e) {}
   const W = 2000, H = 1414, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
   const SER = (w, s) => `${w} ${s}px Literata, Georgia, serif`, SAN = (w, s) => `${w} ${s}px Golos, system-ui, Arial, sans-serif`;
@@ -581,11 +583,11 @@ async function drawCert(m, me, teacher, num) {
   x.fillStyle = '#55665E'; x.font = SAN(500, 36); x.fillText('Ushbu sertifikat', W / 2, 630);
   x.fillStyle = '#12211B'; let fs = 96; x.font = SER(700, fs); while (x.measureText(me.name).width > 1500 && fs > 50) { fs -= 4; x.font = SER(700, fs); } x.fillText(me.name, W / 2, 745);
   x.strokeStyle = '#C98F12'; x.lineWidth = 3; x.beginPath(); x.moveTo(W / 2 - 520, 778); x.lineTo(W / 2 + 520, 778); x.stroke();
-  x.fillStyle = '#3E5149'; x.font = SAN(500, 38); x.fillText('quyidagi xaritani to‘liq yakunlagani uchun beriladi:', W / 2, 850);
+  x.fillStyle = '#3E5149'; x.font = SAN(500, 38); x.fillText('quyidagi topshiriqni to‘liq yakunlagani uchun beriladi:', W / 2, 850);
   x.fillStyle = '#0F2A21'; fs = 58; x.font = SAN(750, fs); while (x.measureText(`«${m.title}»`).width > 1600 && fs > 34) { fs -= 2; x.font = SAN(750, fs); } x.fillText(`«${m.title}»`, W / 2, 935);
   /* stats */
-  const stats = [[`${m.steps.length}`, 'qadam'], [`${m.steps.length * m.xp}`, 'XP'], [M.fmtDate(new Date()), 'sana']];
-  stats.forEach(([b, s], i) => { const cx = W / 2 + (i - 1) * 420; x.fillStyle = '#0E7C5A'; x.font = SAN(800, 52); x.fillText(b, cx, 1060); x.fillStyle = '#66786F'; x.font = SAN(600, 28); x.fillText(s, cx, 1102); });
+  const stats = [[`${m.steps.length}`, 'qadam'], [`${m.steps.length * m.xp}`, 'XP'], res, [M.fmtDate(new Date()), 'sana']].filter(Boolean), gap = stats.length > 3 ? 360 : 420;
+  stats.forEach(([b, s], i) => { const cx = W / 2 + (i - (stats.length - 1) / 2) * gap; x.fillStyle = '#0E7C5A'; x.font = SAN(800, 52); x.fillText(b, cx, 1060); x.fillStyle = '#66786F'; x.font = SAN(600, 28); x.fillText(s, cx, 1102); });
   /* signature + number */
   x.textAlign = 'left'; x.fillStyle = '#66786F'; x.font = SAN(600, 28); x.fillText('Ustoz', 220, 1206);
   x.strokeStyle = '#9AA8A2'; x.lineWidth = 2; x.beginPath(); x.moveTo(220, 1268); x.lineTo(720, 1268); x.stroke();
@@ -598,15 +600,21 @@ async function drawCert(m, me, teacher, num) {
   x.textAlign = 'center'; x.fillStyle = '#9AA8A2'; x.font = SAN(500, 24); x.fillText(M.AREA[m.area] + ' · Huquqshunoslik', W / 2, 1290);
   return c;
 }
+/* the mock at the end of a map: its best result as the server knows it; more than one try: said so */
+async function certScore(m, me) {
+  const s = m.steps[m.steps.length - 1]; if (s.k !== 'mock') return null; await M.mockFeed(); let r = LS.json('mockbest:' + me.id, {})[s.m];
+  if (!r) { const l = ((await rpc('s_profile', { p_token: tok() }).catch(() => ({}))).attempts || []).filter((a) => a.kind === 'mock' && a.material === s.m); if (l.length) r = { b: Math.max(...l.map((a) => a.score)), t: l[0].total, l: l[0].score, f: l[l.length - 1].score }; }
+  return r && r.t ? [`${r.b}/${r.t}`, r.l < r.b || r.f < r.b ? 'eng yaxshi natija' : 'natija'] : null;
+}
 async function viewCert(id) {
-  const d = await loadHome(true);
+  const from = location.hash, d = await loadHome(true); if (location.hash !== from) return;
   const m = d.maps.find((x) => x.id === id);
   if (!m) { location.hash = '#/s'; return; }
   const main = M.page({ title: 'Sertifikat', sub: m.title, back: '#/s/map/' + id, tabs: 'student' });
-  if (m.done.length < m.steps.length) { main.append(h('div', { class: 'card empty' }, icon('lock'), h('h3', null, 'Sertifikat hali yopiq'), h('p', null, `Barcha ${m.steps.length} qadamni bajaring.`), h('a', { class: 'btn', href: '#/s/map/' + id }, 'Xaritaga qaytish'))); return; }
+  if (m.done.length < m.steps.length) { main.append(h('div', { class: 'card empty' }, icon('lock'), h('h3', null, 'Sertifikat hali yopiq'), h('p', null, `Barcha ${m.steps.length} qadamni bajaring.`), h('a', { class: 'btn', href: '#/s/map/' + id }, 'Topshiriqqa qaytish'))); return; }
   M.loading(main);
-  const c = await drawCert(m, d.me, d.teacher, m.cert);
-  const url = c.toDataURL('image/png');
+  const c = await drawCert(m, d.me, d.teacher, m.cert, await certScore(m, d.me));
+  const url = c.toDataURL('image/png'), ex = m.steps[m.steps.length - 1], runs = ex.k === 'mock' && M.examRuns(ex.m, ex.x);      // a task that ends with an exam: its answers and another try are one tap away; questions that are paused open neither. An exam that is running goes first, in whichever task
   const fname = `Sertifikat ${m.title} ${d.me.name}.png`.replace(/[\\/:*?"<>|]/g, '_');
   const dl = async () => {
     const blob = await new Promise((r) => c.toBlob(r, 'image/png')), f = new File([blob], fname, { type: 'image/png' });
@@ -615,6 +623,7 @@ async function viewCert(id) {
   };
   fill(main, h('div', { class: 'card pad0' }, h('img', { src: url, alt: `Sertifikat: ${m.title}`, style: 'display:block;width:100%' })),
     h('div', { class: 'row' }, h('button', { class: 'btn gold grow big', onclick: dl }, icon('down', 's'), 'Yuklab olish (PNG)'), h('a', { class: 'btn ghost grow big', href: '#/s' }, 'Bosh sahifa')),
+    ex.k === 'mock' && (runs || !m.paused) ? h('a', { class: 'btn soft block', id: 'certRes', style: 'margin-top:10px', href: `#/s/o/${m.id}/${m.steps.length - 1}`, onclick: () => M.snd('open') }, runs ? 'Imtihon davom etmoqda' : answersKept(ex.m, ex.x) ? 'Natija va javoblar' : 'Qayta topshirish') : null,
     h('p', { class: 'small muted center', style: 'margin-top:12px' }, `Sertifikat raqami: ${m.cert}`));
   if (!LS.get('certseen:' + m.cert)) { LS.set('certseen:' + m.cert, '1'); M.snd('cert'); M.confetti(); }
 }

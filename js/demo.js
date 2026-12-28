@@ -15,6 +15,7 @@ const rnd = (seed) => () => { seed = (seed * 1103515245 + 12345) % 2147483648; r
 const ABCD = 'ABCD', KEY = (() => { const r = rnd(2027); return Array.from({ length: 35 }, () => ABCD[Math.floor(r() * 4)]).join(''); })(), AREAS = '1'.repeat(12) + '2'.repeat(12) + '3'.repeat(11) + '1112223333';   // a made-up key: it belongs to no real test
 const iso = (ms) => new Date(ms).toISOString(), dayOf = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
+const OPEN = ['3', '15', '2', '30', '5', '7', '10', '18', '6', '12'];      // made-up written answers, also of no real test
 /* one answer sheet for somebody who knows `skill` percent */
 function sheet(skill, seed) {
   const r = rnd(seed); let answers = '', open = '';
@@ -37,7 +38,7 @@ function make() {
     const visits = days.map((d, k) => { const last = k ? daysAgo(base, d) + (17 + r() * 4) * 36e5 : seen; return { day: dayOf(last), first: iso(last - secs[k] * 1e3 - (12 + r() * 20) * 6e4), last: iso(last), n: 1 + Math.floor(r() * 3) }; });
     const sheets = at.map((_, k) => sheet(Math.min(96, skill - 9 + k * 4), 500 + i * 31 + k)).sort((x, y) => y.total - x.total);   // newest first, and practice helps
     const attempts = at.map((v, k) => { const s = sheets[k]; return { id: `${id}-${k}`, kind: 'mock', material: 'mock-1', section: 'mock', score: s.total, total: 45, secs: secs[v], at: iso(Date.parse(visits[v].last) - 4 * 6e4), title: 'Mock test 1', mtitle: 'Mock test 1',
-      answers: [...s.answers].map((a, q) => [q + 1, a === '-' ? '' : a, a === KEY[q], KEY[q]]).concat([...s.open].map((o, q) => [36 + q, o === '1' ? 'to‘g‘ri' : '', o === '1', '…'])) }; });
+      answers: [...s.answers].map((a, q) => [q + 1, a === '-' ? '' : a, a === KEY[q], KEY[q]]).concat([...s.open].map((o, q) => [36 + q, o === '1' ? OPEN[q] : q % 2 ? String(+OPEN[q] + 1) : '', o === '1', OPEN[q]])) }; });
     const first = attempts[mocks - 1], xp = 50 + [[3, 5], [7, 10], [14, 15], [30, 20]].reduce((s, [n, x]) => s + (best >= n ? x : 0), 0);   // as on the server: 50 for the mock, presents for days in a row
     return { id, name, group: GR[g], avatar, active: true, phone: '', pw: true, code: null, trial: false, created: iso(now - 40 * DAY), seen: iso(seen), xp, steps: 1, cur: Math.round((today - base) / DAY) <= 1 ? best : 0, best, n: 2, tries: mocks,
       avg: Math.round(attempts.reduce((s, a) => s + a.score, 0) / (45 * mocks) * 100), visits, attempts, total: visits.length, info: `${attempts[0].score}/45`, opened: iso(Date.parse(first.at) - first.secs * 1e3 - 6e4), done: first.at };

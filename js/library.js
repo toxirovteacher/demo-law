@@ -5,6 +5,7 @@
 const { h, fill, icon, S, LS } = M;
 const call = (fn, args) => M.call(fn, args);
 const BANNER = { emerald: '#12916A', teal: '#12857E', sky: '#2377B5', rose: '#B0465D', amber: '#C7861A', violet: '#6A4BB8', ink: '#2C443A' };
+const TALL = 'min-height:44px', SLIM = TALL + ';padding:0 10px';   // small buttons of these pages: high enough for a finger; SLIM: two of them beside a text at 320 px
 const MANY = 4;   // from this many mocks on they are shown as numbers, not as cards
 const kindsOf = (secs) => { const k = {}; (secs || []).forEach((s) => { k[s.kind] = (k[s.kind] || 0) + 1; }); const q = (secs || []).filter((s) => s.kind === 'exercise' || s.kind === 'mock').reduce((a, s) => a + s.n, 0), c = (secs || []).filter((s) => s.kind === 'cards').reduce((a, s) => a + s.n, 0);
   return [k.lesson ? `${k.lesson} dars` : null, c ? `${c} kartochka` : null, q ? `${q} savol` : null, k.mock ? 'mock' : null].filter(Boolean).join(' · '); };
@@ -21,11 +22,11 @@ const notYet = () => h('div', { class: 'proof', id: 'notYet' }, icon('lock'), h(
 
 /* ------------------------------------------------------------ who sees it */
 function groupPicker(groups, sel, everyone, onchange) {
-  groups = groups.filter(Boolean);   // a map cannot be given to "no group"; those students are reached with "Hamma"
+  const nameless = groups.length > 0; groups = groups.filter(Boolean);   // a map cannot be given to "no group"; those students are reached with "Hamma"
   const st = { groups: new Set((sel || []).filter(Boolean)), everyone: !!everyone }, tell = () => { if (onchange) onchange(); };
   const box = h('div');
   const draw = () => fill(box, h('div', { class: 'chips', style: 'flex-wrap:wrap' }, groups.length ? groups.map((g) => h('button', { type: 'button', class: 'chip' + (st.groups.has(g) ? ' on' : ''), onclick: () => { st.groups.has(g) ? st.groups.delete(g) : st.groups.add(g); draw(); tell(); } }, g))
-      : h('span', { class: 'small muted' }, 'Hali guruh yo‘q — avval o‘quvchi qo‘shing yoki «Hamma» ni tanlang.')),
+      : h('span', { class: 'small muted' }, nameless ? 'O‘quvchilaringizga guruh yozilmagan. «Hamma» ni tanlang yoki o‘quvchi sahifasida guruhini yozing.' : 'Hali guruh yo‘q — avval o‘quvchi qo‘shing yoki «Hamma» ni tanlang.')),
     h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: st.everyone, onchange: (e) => { st.everyone = e.target.checked; tell(); } }), h('span', null, h('b', null, ALL()), h('br'), h('span', { class: 'small muted' }, M.invited() ? 'Barcha o‘quvchilaringiz ko‘radi' : 'Barcha o‘quvchilar va mehmonlar ko‘radi'))));
   draw();
   return { el: box, get: () => ({ groups: [...st.groups], everyone: st.everyone }) };
@@ -41,21 +42,27 @@ async function show(mt, v, maps) {
   await call('t_map_save', { p_map: { id: m.id, title: m.title, note: m.note, area: m.area, xp: m.xp, banner: m.banner, steps: m.steps.map((s) => ({ m: s.m, x: s.x, t: s.t })), groups, everyone, material: mt.id } });
   if (m.hidden) await call('t_map_hide', { p_id: m.id, p_hidden: false });
 }
+/* to whom a material is given now. Hidden: nobody sees it; paused: the text changed and the owner has not allowed it again */
+const paused = (mt) => M.invited() && mt.status !== 'approved' && mt.give_draft === false;
+function givenTo(mt, maps) {
+  const l = maps.filter((m) => m.steps.some((s) => s.m === mt.id)), on = l.filter((m) => !m.hidden), who = on.some((m) => m.everyone) ? 'hammaga' : [...new Set(on.flatMap((m) => m.groups))].map((g) => g || 'Guruhsiz').join(', ');
+  return h('p', { id: 'matGiven', class: 'small', style: 'margin:12px 0 0;font-weight:650;color:var(--ink2);overflow-wrap:anywhere' }, !l.length ? 'Hali hech kimga berilmagan.' : !on.length ? 'Yashirilgan: o‘quvchilar ko‘rmaydi.' : paused(mt) ?'Vaqtincha to‘xtatilgan: o‘quvchilar ocholmaydi.' : `Berilgan: ${who}`);
+}
 const audience = (v) => v.everyone || v.groups.length > 0;
 const NOBODY = 'Kamida bitta guruh yoki «Hamma» ni tanlang.';
 
 function publishOne(mt, maps, groups) {
-  const pk = groupPicker(groups, groups.filter(Boolean).length === 1 ? groups : [], false), err = h('div', { class: 'err' }), go = h('button', { class: 'btn grow' }, 'E’lon qilish');
-  const md = M.modal({ title: 'E’lon qilish', body: [h('p', null, h('b', null, mt.title), h('br'), h('span', { class: 'small muted' }, `${mt.steps.length} qadam${mt.xp ? ` × ${mt.xp} XP` : ''}`)),
+  const pk = groupPicker(groups, groups.filter(Boolean).length === 1 ? groups : [], false), err = h('div', { class: 'err' }), go = h('button', { class: 'btn grow' }, 'Guruhga berish');
+  const md = M.modal({ title: 'Guruhga berish', body: [h('p', null, h('b', null, mt.title), h('br'), h('span', { class: 'small muted' }, `${mt.steps.length} qadam${mt.xp ? ` × ${mt.xp} XP` : ''}`)),
     mt.status === 'draft' ? h('div', { class: 'proof' }, icon('info'), h('div', null, `Material hali tasdiqlanmagan: o‘quvchilar ${label()} ko‘radi.`)) : null,
     h('h4', null, 'Kimlar ko‘radi?'), pk.el, err], foot: [h('button', { class: 'btn ghost', onclick: () => md.close() }, 'Bekor qilish'), go] });
   go.onclick = async () => { const v = pk.get(); if (!audience(v)) { err.textContent = NOBODY; return; }
     if (sees(mapOf(maps, mt), v)) { md.close(); M.toast('Bu o‘quvchilar uni allaqachon ko‘radi', 'ok'); return; }
-    M.busy(go, true, ''); try { await show(mt, v, maps); md.close(); M.toast('E’lon qilindi', 'ok'); M.route(true); } catch (e) { err.textContent = M.msgOf(e); M.busy(go, false, 'E’lon qilish'); } };
+    M.busy(go, true, ''); try { await show(mt, v, maps); md.close(); M.toast(v.everyone ? 'Hammaga berildi' : 'Guruhga berildi', 'ok'); M.route(true); } catch (e) { err.textContent = M.msgOf(e); M.busy(go, false, 'Guruhga berish'); } };
 }
 /* list: materials in their order; the teacher chooses who and how many of those that these students do not see yet */
 function publishMany(list, maps, groups, one, title) {
-  let n = 0; const info = h('p', { id: 'pubList', class: 'pubinfo' }), cnts = h('div', { class: 'row', style: 'gap:8px' }), err = h('div', { class: 'err' }), go = h('button', { class: 'btn grow', id: 'pubGo', disabled: true }, 'E’lon qilish');
+  let n = 0; const info = h('p', { id: 'pubList', class: 'pubinfo' }), cnts = h('div', { class: 'row', style: 'gap:8px' }), err = h('div', { class: 'err' }), go = h('button', { class: 'btn grow', id: 'pubGo', disabled: true }, 'Guruhga berish');
   const left = () => { const v = pk.get(); return audience(v) ? list.filter((mt) => !sees(mapOf(maps, mt), v)) : null; };
   const draw = () => {
     const l = left(), todo = l ? l.slice(0, n) : []; go.disabled = !todo.length;
@@ -67,8 +74,8 @@ function publishMany(list, maps, groups, one, title) {
   const md = M.modal({ title, body: [h('h4', { style: 'margin-top:0' }, 'Kimlar ko‘radi?'), pk.el, h('h4', { style: 'margin-top:16px' }, `Nechta ${one}?`), cnts, info, err], foot: [h('button', { class: 'btn ghost', onclick: () => md.close() }, 'Bekor qilish'), go] });
   go.onclick = async () => {
     const v = pk.get(), todo = left().slice(0, n); let k = 0; M.busy(go, true, `0 / ${todo.length}`);
-    try { for (const mt of todo) { await show(mt, v, maps); k++; go.replaceChildren(h('span', { class: 'spin' }), ` ${k} / ${todo.length}`); } md.close(); M.toast(`${k} ta ${one} e’lon qilindi`, 'ok'); }
-    catch (e) { md.close(); M.toast(`${k} tasi e’lon qilindi, keyin to‘xtadi: ${M.msgOf(e)}`, 'bad'); }
+    try { for (const mt of todo) { await show(mt, v, maps); k++; go.replaceChildren(h('span', { class: 'spin' }), ` ${k} / ${todo.length}`); } md.close(); M.toast(`${k} ta ${one} berildi`, 'ok'); }
+    catch (e) { md.close(); M.toast(`${k} tasi berildi, keyin to‘xtadi: ${M.msgOf(e)}`, 'bad'); }
     M.route(true);
   };
   draw();
@@ -110,46 +117,46 @@ async function viewLibrary() {
   S.students = students; if (M.invited()) await M.planReady();
   const ro = M.readOnly(), groups = M.groupsOf(students), study = mats.filter((m) => m.role === 'study'), landing = M.invited() ? [] : mats.filter((m) => m.role === 'landing');
   const all = study.filter(isMock).sort((a, b) => noOf(a.title) - noOf(b.title)), mocks = all.length >= MANY ? all : [], drills = study.filter(isDrill).sort((a, b) => a.id.localeCompare(b.id)), rest = study.filter((m) => !mocks.includes(m) && !drills.includes(m));
-  const pub = (mt) => { const m = mapOf(maps, mt); return !!m && !m.hidden; }, okN = (l) => l.filter((m) => m.status === 'approved').length, pubN = (l) => l.filter(pub).length;
+  const pub = (mt) => { const m = mapOf(maps, mt); return !!m && !m.hidden && !paused(mt); }, okN = (l) => l.filter((m) => m.status === 'approved').length, pubN = (l) => l.filter(pub).length;
   const libCard = (mt) => h('div', { class: 'libcard' },
     h('div', { class: 'sw', style: `background:${BANNER[mt.banner] || BANNER.emerald}` }, icon(mt.area ? 'scale' : mt.role === 'landing' ? 'spark' : 'clock')),
-    h('div', { style: 'min-width:0' }, h('div', { class: 'row', style: 'gap:6px;margin-bottom:4px' }, h('span', { class: 'badge' }, mt.role === 'landing' ? 'Bosh sahifa sinovi' : M.AREA_S[mt.area]), stBadge(mt), mt.maps ? h('span', { class: 'badge new' }, `${mt.maps} ta xaritada`) : null),
+    h('div', { style: 'min-width:0' }, h('div', { class: 'row', style: 'gap:6px;margin-bottom:4px' }, h('span', { class: 'badge' }, mt.role === 'landing' ? 'Bosh sahifa sinovi' : M.AREA_S[mt.area]), stBadge(mt), mt.maps ? h('span', { class: 'badge new' }, `${mt.maps} ta topshiriqda`) : null),
       h('h3', null, mt.title), M.many() && !M.invited() && mt.open ? h('span', { class: 'badge', style: 'margin-bottom:4px' }, 'boshqa ustozlarga ochiq') : null, gives(mt) ? null : h('p', { class: 'small muted', style: 'margin:0 0 4px' }, 'Tekshirilmagan: o‘quvchilarga berilmaydi.'), h('div', { class: 'small muted' }, kindsOf(mt.sections), mt.role === 'study' ? ` · ${mt.steps.length} qadam × ${mt.xp} XP` : '')),
-    h('div', { class: 'acts' }, h('a', { class: 'btn sm ghost', href: '#/t/material/' + mt.id }, icon('eye', 's'), 'Ko‘rib chiqish'),
-      mt.role === 'study' && gives(mt) ? h('button', { class: 'btn sm', onclick: () => publishOne(mt, maps, groups) }, icon('send', 's'), 'E’lon qilish') : null,
-      M.invited() ? null : h('button', { class: 'btn sm soft', onclick: () => approve(mt) }, icon('check', 's'), mt.status === 'approved' ? 'Tasdiqni bekor qilish' : 'Tasdiqlash')));
+    h('div', { class: 'acts' }, h('a', { style: TALL, class: 'btn sm ghost', href: '#/t/material/' + mt.id }, icon('eye', 's'), 'Ko‘rib chiqish'),
+      mt.role === 'study' && gives(mt) ? h('button', { style: TALL, class: 'btn sm', onclick: () => publishOne(mt, maps, groups) }, icon('send', 's'), 'Guruhga berish') : null,
+      M.invited() ? null : h('button', { style: TALL, class: 'btn sm soft', onclick: () => approve(mt) }, icon('check', 's'), mt.status === 'approved' ? 'Tasdiqni bekor qilish' : 'Tasdiqlash')));
   const mapRow = (m) => h('div', { class: 'libcard', style: m.hidden ? 'opacity:.62' : '' },
     h('div', { class: 'sw', style: `background:${BANNER[m.banner] || BANNER.emerald}` }, icon('map')),
     h('div', { style: 'min-width:0' }, h('div', { class: 'row', style: 'gap:6px;margin-bottom:4px' }, m.hidden ? h('span', { class: 'badge bad' }, 'yashirin') : h('span', { class: 'badge done' }, 'ko‘rinadi'),
         m.everyone ? h('span', { class: 'badge new' }, ALL()) : null, m.groups.map((g) => h('span', { class: 'badge' }, g || 'Guruhsiz'))),
       h('h3', null, m.title), h('div', { class: 'small muted' }, `${m.steps.length} qadam × ${m.xp} XP · ${m.started} boshlagan · ${m.finished} tugatgan · ${M.fmtDate(m.created)}`)),
-    h('div', { class: 'acts' }, ro ? null : h('button', { class: 'btn sm ghost', onclick: () => mapEditor(study.filter((mt) => gives(mt) || m.steps.some((st) => st.m === mt.id)), groups, m) }, icon('pen', 's'), 'Tahrirlash'),
-      ro && m.hidden ? null : h('button', { class: 'btn sm soft', onclick: async () => { try { await call('t_map_hide', { p_id: m.id, p_hidden: !m.hidden }); M.toast(m.hidden ? 'Xarita ko‘rinadi' : 'Xarita yashirildi', 'ok'); M.route(true); } catch (e) { M.toast(M.msgOf(e), 'bad'); } } }, icon(m.hidden ? 'eye' : 'eyeoff', 's'), m.hidden ? 'Ko‘rsatish' : 'Yashirish'),
-      h('button', { class: 'btn sm danger soft', onclick: async () => {
-        if (!(await M.confirm(`«${m.title}» xaritasi o‘chirilsinmi? O‘quvchilarning bu xaritadagi qadamlari va XP si ham o‘chadi. Mashq natijalari profilda qoladi.`, 'O‘chirish', true))) return;
-        try { await call('t_map_delete', { p_id: m.id }); M.toast('Xarita o‘chirildi', 'ok'); M.route(true); } catch (e) { M.toast(M.msgOf(e), 'bad'); } } }, icon('trash', 's'), 'O‘chirish')));
+    h('div', { class: 'acts' }, ro ? null : h('button', { style: TALL, class: 'btn sm ghost', onclick: () => mapEditor(study.filter((mt) => gives(mt) || m.steps.some((st) => st.m === mt.id)), groups, m) }, icon('pen', 's'), 'Tahrirlash'),
+      ro && m.hidden ? null : h('button', { style: TALL, class: 'btn sm soft', onclick: async () => { try { await call('t_map_hide', { p_id: m.id, p_hidden: !m.hidden }); M.toast(m.hidden ? 'Topshiriq ko‘rinadi' : 'Topshiriq yashirildi', 'ok'); M.route(true); } catch (e) { M.toast(M.msgOf(e), 'bad'); } } }, icon(m.hidden ? 'eye' : 'eyeoff', 's'), m.hidden ? 'Ko‘rsatish' : 'Yashirish'),
+      h('button', { style: TALL, class: 'btn sm danger soft', onclick: async () => {
+        if (!(await M.confirm(`«${m.title}» topshirig‘i o‘chirilsinmi? O‘quvchilarning bu topshiriqdagi qadamlari va XP si ham o‘chadi. Mashq natijalari profilda qoladi.`, 'O‘chirish', true))) return;
+        try { await call('t_map_delete', { p_id: m.id }); M.toast('Topshiriq o‘chirildi', 'ok'); M.route(true); } catch (e) { M.toast(M.msgOf(e), 'bad'); } } }, icon('trash', 's'), 'O‘chirish')));
   const isMockMap = (m) => mocks.length > 0 && m.area === 0 && m.steps.length === 1 && m.steps[0].k === 'mock', isDrillMap = (m) => m.steps.length > 0 && m.steps.every((s) => codeOf(s.m));
   const fold = (title, list) => (list.length ? h('details', { class: 'mapgrp' }, h('summary', null, title, ' ', h('span', { class: 'badge' }, list.length)), list.map(mapRow)) : null);
   const mm = maps.filter(isMockMap).sort((a, b) => noOf(a.title) - noOf(b.title)), dm = maps.filter(isDrillMap), om = maps.filter((m) => !mm.includes(m) && !dm.includes(m));
   /* read only: the names of what a plan opens, and the maps that are there */
   if (ro) { fill(main, M.shutCard(), h('section', { class: 'card', id: 'roTitles' }, h('h2', null, 'Obuna bilan ochiladi'), h('p', { class: 'muted' }, [all.length ? `${all.length} ta mock test` : null, drills.length ? `${drills.length} ta mavzu mashqi` : null].filter(Boolean).join(', ')), h('ul', { class: 'names' }, study.map((m) => h('li', null, m.title)))),
-    maps.length ? [h('div', { class: 'sec-h' }, h('h2', null, 'E’lon qilingan xaritalar'), h('span', null, `${maps.length} ta`)), maps.map(mapRow)] : null); return; }
+    maps.length ? [h('div', { class: 'sec-h' }, h('h2', null, 'Topshiriqlar ro‘yxati'), h('span', null, `${maps.length} ta`)), maps.map(mapRow)] : null); return; }
   fill(main, M.many() && !M.invited() ? h('p', { style: 'margin:0 0 12px' }, h('button', { class: 'btn ghost', id: 'openMany', onclick: () => openMany([['Mock imtihonlar', all], ['Mavzu mashqlari', drills], ['Darslar', study.filter((m) => !all.includes(m) && !drills.includes(m))]]) }, icon('users', 's'), 'Boshqa ustozlarga ochish')) : null,
     mocks.length ? h('section', { class: 'card', id: 'mockLib' }, h('div', { class: 'dsk-h' }, h('h2', null, 'Mock imtihonlar'), h('span', { class: 'small muted' }, `${mocks.length} ta`)),
-      h('div', { class: 'tgrid' }, mocks.map((mt) => { const p = pub(mt), a = mt.status === 'approved'; return h('a', { class: 'tmb' + (p ? ' pub' : '') + (a ? ' ok' : '') + (gives(mt) ? '' : ' off'), href: '#/t/material/' + mt.id, 'aria-label': `${mt.title}: ${p ? 'e’lon qilingan' : 'e’lon qilinmagan'}, ${a ? 'tasdiqlangan' : 'tekshirilmagan'}${gives(mt) ? '' : ', berilmaydi'}` }, h('b', null, noOf(mt.title) || '•'), a ? icon('check', 's') : null); })),
-      h('p', { class: 'mleg tleg' }, h('span', null, h('i', { class: 'p' }), `${pubN(mocks)} tasi e’lon qilingan`), h('span', null, icon('check', 's'), `${okN(mocks)} tasi tasdiqlangan`), mocks.some((m) => !gives(m)) ? h('span', null, h('i', { class: 'o' }), `${mocks.filter((m) => !gives(m)).length} tasi hali berilmaydi`) : null),
+      h('div', { class: 'tgrid' }, mocks.map((mt) => { const p = pub(mt), a = mt.status === 'approved'; return h('a', { class: 'tmb' + (p ? ' pub' : '') + (a ? ' ok' : '') + (gives(mt) ? '' : ' off'), href: '#/t/material/' + mt.id, 'aria-label': `${mt.title}: ${p ? 'berilgan' : 'berilmagan'}, ${a ? 'tasdiqlangan' : 'tekshirilmagan'}${gives(mt) ? '' : ', berilmaydi'}` }, h('b', null, noOf(mt.title) || '•'), a ? icon('check', 's') : null); })),
+      h('p', { class: 'mleg tleg' }, h('span', null, h('i', { class: 'p' }), `${pubN(mocks)} tasi berilgan`), h('span', null, icon('check', 's'), `${okN(mocks)} tasi tasdiqlangan`), mocks.some((m) => !gives(m)) ? h('span', null, h('i', { class: 'o' }), `${mocks.filter((m) => !gives(m)).length} tasi hali berilmaydi`) : null),
       h('p', { class: 'small muted', style: 'margin:-6px 0 14px' }, 'Raqamni bosing: savollarni tekshirish, chop etish va qog‘oz test shu yerda.'),
-      h('button', { class: 'btn', id: 'pubMocks', onclick: () => publishMany(mocks.filter(gives), maps, groups, 'mock', 'Mocklarni e’lon qilish') }, icon('send', 's'), 'Mocklarni e’lon qilish')) : null,
-    drills.length ? h('section', { class: 'card drl', id: 'drillLib' }, h('div', { class: 'dsk-h' }, h('h2', null, 'Mavzu mashqlari'), h('span', { class: 'small muted' }, `${pubN(drills)}/${drills.length} e’lon qilingan`)),
-      drills.map((mt) => h('a', { class: 'drl-r', href: '#/t/material/' + mt.id }, h('i', null, codeOf(mt.id)), h('span', null, h('b', null, M.TOPIC[codeOf(mt.id)] || mt.title), h('small', null, [kindsOf(mt.sections), pub(mt) ? 'e’lon qilingan' : null, mt.status === 'approved' ? 'tasdiqlangan' : null].filter(Boolean).join(' · '))), null, icon('next', 's'))),
-      h('button', { class: 'btn', id: 'pubDrills', style: 'margin-top:14px', onclick: () => publishMany(drills.filter(gives), maps, groups, 'mashq', 'Mashqlarni e’lon qilish') }, icon('send', 's'), 'Mashqlarni e’lon qilish')) : null,
+      h('button', { class: 'btn', id: 'pubMocks', onclick: () => publishMany(mocks.filter(gives), maps, groups, 'mock', 'Mocklarni guruhga berish') }, icon('send', 's'), 'Mocklarni guruhga berish')) : null,
+    drills.length ? h('section', { class: 'card drl', id: 'drillLib' }, h('div', { class: 'dsk-h' }, h('h2', null, 'Mavzu mashqlari'), h('span', { class: 'small muted' }, `${pubN(drills)}/${drills.length} berilgan`)),
+      drills.map((mt) => h('a', { class: 'drl-r', href: '#/t/material/' + mt.id }, h('i', null, codeOf(mt.id)), h('span', null, h('b', null, M.TOPIC[codeOf(mt.id)] || mt.title), h('small', null, [kindsOf(mt.sections), pub(mt) ? 'berilgan' : null, mt.status === 'approved' ? 'tasdiqlangan' : null].filter(Boolean).join(' · '))), null, icon('next', 's'))),
+      h('button', { class: 'btn', id: 'pubDrills', style: 'margin-top:14px', onclick: () => publishMany(drills.filter(gives), maps, groups, 'mashq', 'Mashqlarni guruhga berish') }, icon('send', 's'), 'Mashqlarni guruhga berish')) : null,
     h('div', { class: 'sec-h', style: mocks.length || drills.length ? '' : 'margin-top:4px' }, h('h2', null, mocks.length || drills.length ? 'Darslar' : 'Tayyor materiallar'), h('span', null, `${rest.length} ta`)),
-    h('div', { class: 'row', style: 'margin-bottom:12px' }, rest.filter(gives).length > 1 ? h('button', { class: 'btn', onclick: () => publishMany(rest.filter(gives), maps, groups, 'material', 'Materiallarni e’lon qilish') }, icon('send', 's'), 'Bir nechtasini e’lon qilish') : null,
-      h('button', { class: 'btn ghost', onclick: () => mapEditor(study.filter(gives), groups, null) }, icon('plus', 's'), 'Yangi xarita')),
+    h('div', { class: 'row', style: 'margin-bottom:12px' }, rest.filter(gives).length > 1 ? h('button', { class: 'btn', onclick: () => publishMany(rest.filter(gives), maps, groups, 'material', 'Materiallarni guruhga berish') }, icon('send', 's'), 'Bir nechtasini guruhga berish') : null,
+      h('button', { class: 'btn ghost', onclick: () => mapEditor(study.filter(gives), groups, null) }, icon('plus', 's'), 'Yangi topshiriq')),
     rest.map(libCard),
     landing.length ? [h('div', { class: 'sec-h' }, h('h2', null, 'Bosh sahifadagi 1 daqiqalik sinov')), landing.map(libCard)] : null,
-    h('div', { class: 'sec-h' }, h('h2', null, 'E’lon qilingan xaritalar'), h('span', null, `${maps.length} ta`)),
-    maps.length ? [fold('Mock imtihonlar', mm), fold('Mavzu mashqlari', dm), om.map(mapRow)] : h('div', { class: 'card empty' }, icon('map'), h('p', null, 'Hali xarita yo‘q. Tayyor materialni «E’lon qilish» bilan guruhga yuboring.')));
+    h('div', { class: 'sec-h' }, h('h2', null, 'Topshiriqlar ro‘yxati'), h('span', null, `${maps.length} ta`)),
+    maps.length ? [fold('Mock imtihonlar', mm), fold('Mavzu mashqlari', dm), om.map(mapRow)] : h('div', { class: 'card empty' }, icon('map'), h('p', null, 'Hali topshiriq yo‘q. Tayyor materialda «Guruhga berish» tugmasini bosing.')));
 }
 function mapEditor(study, groups, m) {
   const ttl = h('input', { class: 'inp', value: m ? m.title : '', placeholder: 'Masalan: Takrorlash — 1-hafta' });
@@ -175,11 +182,11 @@ function mapEditor(study, groups, m) {
   drawList(); drawPick();
   const pk = groupPicker(groups, m ? m.groups : [], m ? m.everyone : false);
   const err = h('div', { class: 'err' }), go = h('button', { class: 'btn grow' }, 'Saqlash');
-  const md = M.modal({ title: m ? 'Xaritani tahrirlash' : 'Yangi xarita', full: true, body: [
+  const md = M.modal({ title: m ? 'Topshiriqni tahrirlash' : 'Yangi topshiriq', full: true, body: [
     h('label', { class: 'field' }, h('span', null, 'Nomi'), ttl), h('label', { class: 'field' }, h('span', null, 'Izoh'), note),
     h('div', { class: 'row nw' }, h('label', { class: 'field grow' }, h('span', null, 'Yo‘nalish'), area), h('label', { class: 'field', style: 'width:120px' }, h('span', null, 'XP / qadam'), xp)),
     h('label', { class: 'field' }, h('span', null, 'Rang'), banner),
-    m && (m.started || m.finished) ? h('div', { class: 'proof' }, icon('info'), h('div', null, 'Bu xaritani o‘quvchilar boshlagan. Qadamlar tartibini o‘zgartirsangiz, ularning belgilari qadam raqami bo‘yicha qoladi.')) : null,
+    m && (m.started || m.finished) ? h('div', { class: 'proof' }, icon('info'), h('div', null, 'Bu topshiriqni o‘quvchilar boshlagan. Qadamlar tartibini o‘zgartirsangiz, ularning belgilari qadam raqami bo‘yicha qoladi.')) : null,
     h('h4', null, 'Qadamlar'), list, pick, h('h4', { style: 'margin-top:16px' }, 'Kimlar ko‘radi?'), pk.el, err],
     foot: [h('button', { class: 'btn ghost', onclick: () => md.close() }, 'Bekor qilish'), go] });
   go.onclick = async () => {
@@ -188,7 +195,7 @@ function mapEditor(study, groups, m) {
     if (!audience(v)) { err.textContent = NOBODY; return; }
     M.busy(go, true, '');
     try { await call('t_map_save', { p_map: { id: m ? m.id : null, title: ttl.value, note: note.value, area: +area.value, xp: +xp.value, banner: banner.value, steps: chosen, groups: v.groups, everyone: v.everyone, material: chosen[0].m } });
-      md.close(); M.toast('Xarita saqlandi', 'ok'); M.route(true); }
+      md.close(); M.toast('Topshiriq saqlandi', 'ok'); M.route(true); }
     catch (e) { err.textContent = M.msgOf(e); M.busy(go, false, 'Saqlash'); }
   };
 }
@@ -197,9 +204,9 @@ function mapEditor(study, groups, m) {
 async function viewMaterial(id, secId) {
   const main = M.page({ title: 'Ko‘rib chiqish', back: secId ? '#/t/material/' + id : '#/t/topshiriqlar', tabs: 'teacher', cls: 'player' });
   M.loading(main);
-  let mt; try { mt = await call('t_material', { p_id: id }); } catch (e) { const no = M.invited() && M.planStop(e); if (!no) throw e; fill(main, no); return; }
+  let mt, maps; try { [mt, maps] = await Promise.all([call('t_material', { p_id: id }), secId ? null : call('t_maps').catch(() => null)]); } catch (e) { const no = M.invited() && M.planStop(e); if (!no) throw e; fill(main, no); return; }
   const secs = mt.content.sections;
-  if (mt.role === 'study' && secs.length === 1 && secs[0].kind === 'mock') return mockPage(main, mt, secs[0]);
+  if (mt.role === 'study' && secs.length === 1 && secs[0].kind === 'mock') return mockPage(main, mt, secs[0], maps);
   if (secId) {
     const sec = secs.find((s) => s.id === secId); if (!sec) { location.hash = '#/t/material/' + id; return; }
     fill(main, h('div', { class: 'proof' }, icon('eye'), h('div', null, 'Ko‘rib chiqish rejimi: o‘quvchi aynan shunday ko‘radi. Natijalar saqlanmaydi.')));
@@ -208,7 +215,7 @@ async function viewMaterial(id, secId) {
     return;
   }
   const dated = secs.find((s) => s.asOf);
-  fill(main, h('div', { class: 'card' }, stBadge(mt), h('h2', { style: 'margin:10px 0 4px' }, mt.title), h('p', { class: 'muted small', style: 'margin:0' }, mt.role === 'landing' ? 'Bosh sahifadagi ochiq sinov.' : M.AREA[mt.area])), switches(mt), gives(mt) ? null : notYet(),
+  fill(main, h('div', { class: 'card' }, stBadge(mt), h('h2', { style: 'margin:10px 0 4px' }, mt.title), h('p', { class: 'muted small', style: 'margin:0' }, mt.role === 'landing' ? 'Bosh sahifadagi ochiq sinov.' : M.AREA[mt.area]), maps && mt.role === 'study' ? givenTo(mt, maps) : null), switches(mt), gives(mt) ? null : notYet(),
     h('div', { class: 'proof' }, icon('info'), h('div', null, M.invited() ? 'Har bir savol ostida isbotlovchi modda matni bor. Xato topsangiz, platforma egasiga yozing.' : dated ? FROM_LEX(dated.asOf) : 'Qonun matnlari sizning fayllaringizdan so‘zma-so‘z olingan. Kartochka sarlavhalari, savollar va javob variantlari alohida tuzilgan — har birining ostida isbotlovchi modda matni bor. Har bir fakt va modda raqamini tekshirib, so‘ng «Tasdiqlash»ni bosing.')),
     secs.map((s) => { const [ic, kl] = M.KIND[s.kind] || ['book', '']; const n = s.questions ? s.questions.length + ' savol' : s.cards ? s.cards.length + ' kartochka' : s.blocks ? s.blocks.filter((b) => b.k === 'art').length + ' modda' : '';
       return h('a', { class: 'card row nw', href: `#/t/material/${id}/${s.id}`, style: 'text-decoration:none;color:var(--ink)' }, h('div', { class: 'sheet-step', style: 'margin:0' }, h('div', { class: 'kind' }, icon(ic))),
@@ -220,14 +227,14 @@ const FROM_LEX = (d) => `Savollar lex.uz’dagi rasmiy qonun matnlari asosida tu
 const rk = (id) => M.revKey(id);
 const print32 = (o) => { let x = 5381; for (const c of JSON.stringify(o)) x = ((x << 5) + x + c.charCodeAt(0)) | 0; return (x >>> 0).toString(36); };
 M.reviewText = (title, marks) => { const l = Object.keys(marks || {}).map(Number).sort((a, b) => a - b).filter((n) => marks[n][0] === 'no').map((n) => `${n}-savol: ${marks[n][2] || 'to‘g‘ri emas'}`); return l.length ? `${title}, tekshiruv izohlari\n${l.join('\n')}` : ''; };
-function mockPage(main, mt, sec) {
+function mockPage(main, mt, sec, given) {
   const total = sec.questions.length, fp = (n) => print32([sec.questions[n - 1], (M.caseOf(sec, n) || {}).text]), saved = LS.json(rk(mt.id), {}), marks = {};
   for (const n of Object.keys(saved)) if (saved[n][1] === fp(+n)) marks[n] = saved[n];   // a changed question has to be checked again
   const keep = () => LS.put(rk(mt.id), marks), bar = h('div', { class: 'mockbar', id: 'revBar' });
   const drawBar = () => { const n = Object.keys(marks).length, no = Object.values(marks).filter((x) => x[0] === 'no').length;
     fill(bar, h('div', { class: 'row between nw' }, h('div', null, h('b', null, `${n}/${total}`), ' tekshirildi', no ? h('span', { class: 'muted' }, ` · ${no} ta izoh`) : null),
-      h('div', { class: 'row nw', style: 'gap:6px' }, M.invited() ? (n ? h('button', { class: 'btn sm ghost', id: 'revSend', onclick: tell }, icon('send', 's'), 'Yuborish') : null) : no ? h('button', { class: 'btn sm ghost', id: 'revSend', onclick: send }, icon('share', 's'), 'Izohlar') : null,
-        n < total ? h('button', { class: 'btn sm', onclick: next }, 'Keyingisi', icon('next', 's')) : null)), h('div', { class: 'bar', style: 'margin-top:8px' }, h('i', { style: `width:${n / total * 100}%` }))); };
+      h('div', { class: 'row nw', style: 'gap:6px' }, M.invited() ? (n ? h('button', { style: SLIM, class: 'btn sm ghost', id: 'revSend', onclick: tell }, 'Yuborish') : null) : no ? h('button', { style: SLIM, class: 'btn sm ghost', id: 'revSend', onclick: send }, 'Izohlar') : null,
+        n < total ? h('button', { style: SLIM, class: 'btn sm', onclick: next }, 'Keyingisi', icon('next', 's')) : null)), h('div', { class: 'bar', style: 'margin-top:8px' }, h('i', { style: `width:${n / total * 100}%` }))); };
   const next = () => { for (let n = 1; n <= total; n++) if (!marks[n]) { document.getElementById('mq' + n).scrollIntoView({ behavior: M.reduced() ? 'auto' : 'smooth', block: 'center' }); return; } };
   const send = async () => { const text = M.reviewText(mt.title, marks);
     if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
@@ -235,23 +242,23 @@ function mockPage(main, mt, sec) {
   /* an invited teacher sends the check to the owner of the platform, also one without remarks */
   const tell = () => { const n = Object.keys(marks).length, no = Object.values(marks).filter((x) => x[0] === 'no').length, to = S.info && S.info.tg, ta = h('textarea', { class: 'inp', rows: '6' }, [`${mt.title}: ${n}/${total} tekshirildi, ${no} izoh`, M.reviewText(mt.title, marks).split('\n').slice(1).join('\n')].filter(Boolean).join('\n')), copy = () => M.copy(ta.value, 'Matn nusxalandi');
     const md = M.modal({ title: 'Tekshiruvni yuborish', body: [h('p', { class: 'muted', style: 'margin-top:0' }, 'Matnni platforma egasiga yuboring.'), ta], foot: [h('button', { class: 'btn ghost', onclick: () => md.close() }, 'Bekor qilish'), to ? h('a', { class: 'btn grow', href: 'https://t.me/' + to, target: '_blank', rel: 'noopener', onclick: copy }, icon('send', 's'), 'Nusxalab, yozish') : h('button', { class: 'btn grow', onclick: copy }, icon('copy', 's'), 'Nusxalash')] }); };
-  const publish = async (e) => { const b = e.currentTarget; M.busy(b, true, ''); try { const [maps, st] = await Promise.all([call('t_maps'), S.students ? Promise.resolve(S.students) : call('t_students')]); S.students = st; publishOne(mt, maps, M.groupsOf(st)); } catch (x) { M.toast(M.msgOf(x), 'bad'); } b.disabled = false; fill(b, icon('send', 's'), 'E’lon qilish'); };
+  const publish = async (e) => { const b = e.currentTarget; M.busy(b, true, ''); try { const [maps, st] = await Promise.all([call('t_maps'), S.students ? Promise.resolve(S.students) : call('t_students')]); S.students = st; publishOne(mt, maps, M.groupsOf(st)); } catch (x) { M.toast(M.msgOf(x), 'bad'); } b.disabled = false; fill(b, icon('send', 's'), 'Guruhga berish'); };
   const row = (q, n) => {
     const box = h('div', { class: 'rv' });
     const set = (v, t) => { if (v) marks[n] = [v, fp(n), t || '']; else delete marks[n]; keep(); drawBar(); };
     const draw = () => { const m = marks[n], st = m ? m[0] : '';
-      fill(box, h('div', { class: 'row', style: 'gap:8px' }, h('button', { class: 'btn sm rv-ok ' + (st === 'ok' ? '' : 'ghost'), type: 'button', 'aria-pressed': String(st === 'ok'), onclick: () => { M.snd('tap'); set(st === 'ok' ? '' : 'ok'); draw(); } }, icon('check', 's'), 'To‘g‘ri'),
-        h('button', { class: 'btn sm rv-no ' + (st === 'no' ? 'danger' : 'ghost'), type: 'button', 'aria-pressed': String(st === 'no'), onclick: () => { M.snd('tap'); set(st === 'no' ? '' : 'no'); draw(); const a = box.querySelector('textarea'); if (a) a.focus(); } }, icon('pen', 's'), 'Tuzatish kerak')),
+      fill(box, h('div', { class: 'row', style: 'gap:8px' }, h('button', { style: TALL, class: 'btn sm rv-ok ' + (st === 'ok' ? '' : 'ghost'), type: 'button', 'aria-pressed': String(st === 'ok'), onclick: () => { M.snd('tap'); set(st === 'ok' ? '' : 'ok'); draw(); } }, icon('check', 's'), 'To‘g‘ri'),
+        h('button', { style: TALL, class: 'btn sm rv-no ' + (st === 'no' ? 'danger' : 'ghost'), type: 'button', 'aria-pressed': String(st === 'no'), onclick: () => { M.snd('tap'); set(st === 'no' ? '' : 'no'); draw(); const a = box.querySelector('textarea'); if (a) a.focus(); } }, icon('pen', 's'), 'Tuzatish kerak')),
         st === 'no' ? h('textarea', { class: 'inp', rows: '2', maxlength: '600', placeholder: 'Nimasi noto‘g‘ri? Masalan: 14-moddada muddat 10 kun', value: m[2], oninput: (e) => set('no', e.target.value) }) : null); };
     draw(); return box;
   };
   const body = h('div'), rep = h('div');
   M.renderSection(body, sec, { mode: 'preview', bare: true, after: row, mat: mt, who: mt.who });
   fill(main, h('div', { class: 'card' }, stBadge(mt), h('h2', { style: 'margin:10px 0 4px' }, mt.title), h('p', { class: 'muted small', style: 'margin:0 0 14px' }, `${total} topshiriq, ${sec.minutes} daqiqa`),
-      h('div', { class: 'row', style: 'gap:8px' }, M.many() && gives(mt) ? h('button', { class: 'btn sm', id: 'matPub', onclick: publish }, icon('send', 's'), 'E’lon qilish') : null,
-        M.invited() ? null : h('button', { class: 'btn sm' + (M.many() ? ' soft' : ''), id: 'matOk', onclick: () => approve(mt) }, icon('check', 's'), mt.status === 'approved' ? 'Tasdiqni bekor qilish' : 'Tasdiqlash'),
-        h('button', { class: 'btn sm ghost', id: 'matPrint', onclick: () => printMock(mt, sec) }, icon('doc', 's'), 'Chop etish'),
-        gives(mt) ? h('button', { class: 'btn sm ghost', id: 'matPaper', onclick: () => paperTest(mt, sec) }, icon('scan', 's'), 'Qog‘oz test yaratish') : null)), switches(mt), gives(mt) ? null : notYet(),
+      h('div', { class: 'row', style: 'gap:8px' }, M.many() && gives(mt) ? h('button', { style: TALL, class: 'btn sm', id: 'matPub', onclick: publish }, icon('send', 's'), 'Guruhga berish') : null,
+        M.invited() ? null : h('button', { style: TALL, class: 'btn sm' + (M.many() ? ' soft' : ''), id: 'matOk', onclick: () => approve(mt) }, icon('check', 's'), mt.status === 'approved' ? 'Tasdiqni bekor qilish' : 'Tasdiqlash'),
+        h('button', { style: TALL, class: 'btn sm ghost', id: 'matPrint', onclick: () => printMock(mt, sec) }, icon('doc', 's'), 'Chop etish'),
+        gives(mt) ? h('button', { style: TALL, class: 'btn sm ghost', id: 'matPaper', onclick: () => paperTest(mt, sec) }, icon('scan', 's'), 'Qog‘oz test yaratish') : null), given ? givenTo(mt, given) : null), switches(mt), gives(mt) ? null : notYet(),
     rep, sec.asOf ? h('div', { class: 'proof' }, icon('info'), h('div', null, FROM_LEX(sec.asOf))) : null, bar, body);
   drawBar(); mockReport(rep, mt, sec);
 }

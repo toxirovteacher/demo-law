@@ -12,7 +12,8 @@ const P = 'demolaw.';
 const own = (k) => (M.demo && /^(t|tw|tgrp|tsort|rgrp|grp|test)$/.test(k) ? M.demo.mem : null);
 const LS = {
   get(k) { const m = own(k); if (m) return m.has(k) ? m.get(k) : null; try { return localStorage.getItem(P + k); } catch (e) { return null; } },
-  set(k, v) { const m = own(k); if (m) { m.set(k, String(v)); return; } try { localStorage.setItem(P + k, v); } catch (e) {} },
+  /* a full phone: the kept reviews of old mocks ('korib:') give way to everything else, an exam above all */
+  set(k, v) { const m = own(k); if (m) { m.set(k, String(v)); return; } const put = () => { try { localStorage.setItem(P + k, v); return true; } catch (e) { return false; } }; if (!put() && !k.startsWith('korib:')) { LS.keys('korib:').forEach((x) => LS.del(x)); put(); } },
   del(k) { const m = own(k); if (m) { m.delete(k); return; } try { localStorage.removeItem(P + k); } catch (e) {} },
   json(k, d) { try { const v = LS.get(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   put(k, v) { LS.set(k, JSON.stringify(v)); },
@@ -191,7 +192,7 @@ M.pwField = (attrs) => {
 
 /* ------------------------------------------------------------------ errors */
 M.MSG = {
-  auth: 'Sessiya tugagan. Qaytadan kiring.', net: 'Internet bilan bog‘lanib bo‘lmadi.',
+  auth: 'Sessiya tugagan. Qaytadan kiring.', net: 'Internet bilan bog‘lanib bo‘lmadi.', down: 'Platforma vaqtincha ishlamayapti. Birozdan so‘ng qayta urinib ko‘ring.',
   locked: 'Juda ko‘p urinish. 15 daqiqadan keyin qayta urinib ko‘ring.', bad_login: 'ID yoki parol noto‘g‘ri.',
   bad_code: 'Kod noto‘g‘ri.', claimed: 'Kabinet allaqachon sozlangan. Parol bilan kiring.', weak_password: 'Parol kamida 6 ta belgidan iborat bo‘lsin.',
   not_ready: 'Kabinet hali sozlanmagan.', bad_name: 'Ism-familiya 2–80 belgi, guruh nomi 40 belgigacha bo‘lsin.', bad_input: 'Ma’lumot noto‘g‘ri kiritildi.',
@@ -219,7 +220,11 @@ M.MSG = {
 };
 /* a student never reads about plans: the teacher's class has run out, for the student the work is just closed */
 const mild = (c) => ((c === 'read_only' || c === 'plan_full') && !/^#\/(t([/?]|$)|namuna)/.test(location.hash) ? 'shut' : c);
-M.msgOf = (e) => M.MSG[mild(e && (e.code || e.message || e))] || (e && e.message) || 'Xatolik yuz berdi.';
+/* no answer, or not a sensible one. «No internet» is said only when the phone itself says so; else it is the server that is down or asleep */
+const broke = (e) => !!e && (e.net || e.status >= 500 || e.pg === '57014' || /^PGRST/.test(e.pg || ''));
+M.noNet = () => navigator.onLine === false;
+M.away = (e) => (broke(e) ? (e.net && M.noNet() ? 'Internet yo‘q' : 'Platforma vaqtincha ishlamayapti') : '');
+M.msgOf = (e) => { const t = M.MSG[mild(e && (e.code || e.message || e))]; return broke(e) && (!t || e.net) ? (e.net && M.noNet() ? M.MSG.net : M.MSG.down) : t || (e && e.message) || 'Xatolik yuz berdi.'; };
 
 /* ------------------------------------------------------------------ API */
 M.onAuthLost = () => {}; M.DEMO = 'namuna'; M.demo = null;
@@ -252,7 +257,7 @@ M.tTok = () => LS.get('t'); M.sTok = () => LS.get('s');
 
 /* Who is it? A phone or computer is often shared, so everything that waits or belongs to an exam carries its owner:
    's:<ID>' a student, 't' the owner of the platform, 't:<no>' another teacher, null = not known (yet): then nothing is sent. */
-M.meId = () => (M.S.me && M.S.me.id) || (LS.json('me', null) || {}).id || '';
+M.meId = () => (LS.json('me', null) || {}).id || (M.S.me && M.S.me.id) || '';      // what is stored comes first: another tab may have signed somebody else in, and the sign-in that is sent is the stored one
 M.who = (role) => {
   if (role === 's') return M.sTok() && M.meId() ? 's:' + M.meId() : null;
   const t = M.S.tme; return M.tTok() && t && t.role === 'teacher' ? (t.no == null || t.owner ? 't' : 't:' + t.no) : null;
@@ -279,17 +284,18 @@ M.Q = {
   async run() {
     if (M.demo || !M.Q.all().length) return 0;   // inside the sample class nothing is sent: it goes out after leaving it
     if (M.tTok() && !M.S.tme && M.Q.all().some((x) => x.fn.startsWith('t_'))) { try { const w = await M.rpc('whoami', { p_token: M.tTok() }, true); if (M.demo) return 0; if (w && w.role === 'teacher') M.S.tme = w; } catch (e) { /* not known yet: nothing goes out */ } }
-    let sent = 0;
+    let sent = 0, lost = 0;
     for (const it of M.Q.all()) {
       if (M.demo) break;
       const tok = M.Q.tok(it.fn); if (it.err || !tok || it.who !== M.who(M.Q.role(it.fn))) continue;
       try { await M.rpc(it.fn, Object.assign({}, it.args, { p_token: tok }), true); M.Q.del(it.qid); sent++; }
       catch (e) {
         if (M.later(e)) { if (e.net || e.code === 'auth') break; continue; }
-        /* refused for good: a sheet stays listed with the reason, the teacher decides; a pupil's repeat is dropped */
-        if (it.fn.startsWith('t_')) M.Q.put(M.Q.all().map((x) => (x.qid === it.qid ? Object.assign({}, x, { err: e.code || e.message }) : x))); else M.Q.del(it.qid);
+        /* refused for good: a sheet stays listed with the reason, the teacher decides; a pupil's exercise is dropped, with a word about it */
+        if (it.fn.startsWith('t_')) M.Q.put(M.Q.all().map((x) => (x.qid === it.qid ? Object.assign({}, x, { err: e.code || e.message }) : x))); else { M.Q.del(it.qid); lost++; }
       }
     }
+    if (lost) setTimeout(() => M.toast(`${lost > 1 ? lost + ' ta mashq' : 'Mashq'} natijasi qabul qilinmadi: topshiriq yopilgan bo‘lishi mumkin. Ustozingizga ayting.`, 'bad'), 50);      // after «sent», which would cover it
     return sent;
   },
   /* exercise results from before they carried their student: ask each student once, never guess */
@@ -305,7 +311,7 @@ M.Q = {
     catch (e) { if (M.later(e)) { M.Q.add(fn, args, key, who); return { ok: false, queued: true, net: !!e.net, code: e.code }; } throw e; }
   },
 };
-M.notSent = (out, where) => (mild(out.code) === 'read_only' ? `Muddat tugagan: natija ${where || ''}saqlandi, to‘lovdan keyin yuboriladi.` : `${out.net ? 'Internet yo‘q' : 'Hozir yuborilmadi'} — natija ${where || ''}saqlandi, keyin yuboriladi.`);
+M.notSent = (out, where) => (mild(out.code) === 'read_only' ? `Muddat tugagan: natija ${where || ''}saqlandi, to‘lovdan keyin yuboriladi.` : `${out.net ? M.away(out) : 'Hozir yuborilmadi'} — natija ${where || ''}saqlandi, keyin yuboriladi.`);
 /* once per device: things stored before they carried an owner */
 (function () {
   if (LS.get('dev') === '2') return;
@@ -371,6 +377,7 @@ M.xpFly = (n) => { const el = h('div', { class: 'xpfly' }, `+${n} XP`); document
 M.celebrate = (gain, big) => { if (gain > 0) { M.xpFly(gain); M.snd(big ? 'cert' : 'done'); setTimeout(() => M.snd('xp'), 260); M.vib(big ? [40, 60, 40, 60, 90] : [30, 40, 50]); M.confetti(); } };
 
 /* ------------------------------------------------------------------ page frame */
+let calm = null;      // a page that is loaded anew: what stands on it stays until the new data has come (M.again)
 const app = () => document.getElementById('app');
 M.page = ({ title, sub, back, tabs, cls, actions } = {}) => {
   const root = app(); root.replaceChildren();
@@ -379,7 +386,7 @@ M.page = ({ title, sub, back, tabs, cls, actions } = {}) => {
          : h('a', { class: 'logo', href: '#/', 'aria-label': 'Bosh sahifa', style: 'padding-left:4px' }, M.mark()),
     h('div', { class: 'ttl' }, title || '', sub ? h('small', null, sub) : null),
     actions || null, M.themeBtn());
-  const main = h('main', { class: (cls || '') + (tabs === 'student' ? ' withtabs' : '') + ' fade', id: 'main' });
+  const main = h('main', { class: (cls || '') + (tabs === 'student' ? ' withtabs' : '') + (calm ? '' : ' fade'), id: 'main' });
   root.append(top);
   if (tabs === 'teacher') { root.append(M.teacherNav()); const line = M.planBar && M.planBar(); if (line) root.append(line); }
   root.append(main);
@@ -388,7 +395,7 @@ M.page = ({ title, sub, back, tabs, cls, actions } = {}) => {
 };
 M.studentTabs = () => {
   const cur = location.hash.replace(/^#\/?/, '');
-  const t = (path, ic, label, on) => h('a', { href: '#/' + path, class: on ? 'on' : '', onclick: () => M.snd('tap') }, icon(ic), label);
+  const t = (path, ic, label, on) => h('a', { href: '#/' + path, class: on ? 'on' : '', onclick: (e) => { M.snd('tap'); if (here() === path) { e.preventDefault(); window.scrollTo(0, 0); M.again(true); } } }, icon(ic), label);      // the open tab: what is new
   return h('nav', { class: 'tabbar', 'aria-label': 'Bo‘limlar' },
     t('s', 'map', 'Topshiriqlar', cur === 's' || cur.startsWith('s/map') || cur.startsWith('s/mocklar')), t('s/tahlil', 'chart', 'Tahlil', cur.startsWith('s/tahlil') || cur.startsWith('s/xatolar')),
     t('s/reyting', 'trophy', 'Reyting', cur === 's/reyting'), t('s/profil', 'user', 'Profil', cur.startsWith('s/profil')));
@@ -405,27 +412,40 @@ M.teacherNav = () => {
   setTimeout(() => { const a = nav.querySelector('.on'); if (a && a.scrollIntoView) a.scrollIntoView({ inline: 'center', block: 'nearest' }); }, 0);
   return nav;
 };
-M.loading = (main) => fill(main, h('div', { class: 'card center', style: 'padding:40px' }, h('span', { class: 'spin dark' })));
+M.loading = (main) => fill(main, calm || h('div', { class: 'card center', style: 'padding:40px' }, h('span', { class: 'spin dark' })));
+const retry = (same) => { if (M.S.info && M.S.info.none) M.S.info = null; return M.route(same); };      // asked once more too: what the platform says about itself
 M.offline = () => {
-  const main = M.page({ title: 'Internet yo‘q', back: '#/' });
-  main.append(h('div', { class: 'card center', style: 'padding:30px 18px' }, h('h2', null, 'Internet yo‘q'), h('p', { class: 'muted' }, 'Sahifani ochish uchun internet kerak. Ulanib, qayta urinib ko‘ring.'),
-    h('button', { class: 'btn', onclick: () => M.route() }, icon('refresh'), 'Qayta urinish')));
+  const off = M.noNet(), t = M.away({ net: true }), main = M.page({ title: off ? t : 'DEMO-LAW', back: '#/' });
+  main.append(h('div', { class: 'card center', style: 'padding:30px 18px' }, h('h2', null, t), h('p', { class: 'muted' }, off ? 'Sahifani ochish uchun internet kerak. Ulanib, qayta urinib ko‘ring.' : 'Birozdan so‘ng qayta urinib ko‘ring. Boshqa saytlar ham ochilmasa, internetni tekshiring.'),
+    h('button', { class: 'btn', onclick: () => retry() }, icon('refresh'), 'Qayta urinish')));
 };
 
 /* ------------------------------------------------------------------ router */
 const ROUTES = [];
 M.on = (re, fn, guard) => ROUTES.push({ re, fn, guard });
-let seq = 0, lastPath = null;
-M.route = async (same) => {
+let seq = 0, lastPath = null, shelf = '';
+const here = () => location.hash.replace(/^#\/?/, '').replace(/\?.*$/, '');
+/* the page that is open, once more: no spinner, and it stays when nothing comes (`say`: with a word about it) */
+M.again = (say) => { if (M.S.home) M.S.home._at = 0; return M.route(true, say ? 'say' : 'still'); };
+/* may this page of a student be drawn again by itself? Only while it is the open one, never under an open window or a hand that types */
+const idle = (path) => here() === path && lastPath === path && !!M.sTok() && !openModals.length && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
+M.news = (...paths) => { if (paths.some(idle)) M.again(); };
+/* back to the phone: a student's home older than a minute brings its news by itself */
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !idle('s')) return;
+  if (!M.S.home || Date.now() - M.S.home._at > 60000) M.again();
+});
+M.route = async (same, quiet) => {
   const my = ++seq;
   if (M.stopAll) M.stopAll();
   M.closeModals();
-  let path = location.hash.replace(/^#\/?/, '').replace(/\?.*$/, '');
+  let path = here();
   if (M.demoSwitch) M.demoSwitch(/^namuna(\/|$)/.test(path)); if (M.demo) { path = path.replace(/^namuna/, 't'); if (!M.demoHas(path)) { location.replace('#/namuna'); return; } }
   const r = ROUTES.find((x) => x.re.test(path)) || ROUTES.find((x) => x.re.test(''));   // an unknown address opens the landing page
   const args = path.match(r.re) || [];
-  if (!M.S.info) { try { M.S.info = await M.rpc('app_info'); } catch (e) { M.S.info = { brand: 'DEMO-LAW', ready: true, counts: {}, materials: [] }; } }
+  if (!M.S.info) { try { M.S.info = await M.rpc('app_info'); } catch (e) { M.S.info = { brand: 'DEMO-LAW', ready: true, counts: {}, materials: [], none: true }; } }
   if (my !== seq) return;   // somebody has gone on to another page meanwhile: this one no longer decides anything
+  if (M.S.me && M.sTok() && M.S.me.id !== M.meId()) { M.forget(); M.S.me = null; }      // somebody else signed in in another tab: this one goes on as them
   if (r.guard === 'teacher') {
     if (!M.tTok()) { location.hash = '#/ustoz'; return; }
     if (!M.S.tme) {
@@ -445,20 +465,21 @@ M.route = async (same) => {
       LS.put('me', M.S.me);
       M.Q.flush();
     }
+    if (shelf !== M.S.me.id) { shelf = M.S.me.id; LS.keys('korib:').forEach((k) => { if (!k.startsWith(`korib:${shelf}:`)) LS.del(k); }); }      // another student: the last one's reviews go
     if (path === 's') setTimeout(() => { if (my === seq) M.Q.claim(); }, 500);
   }
   if (my !== seq) return;
   if (!same || path !== lastPath) window.scrollTo(0, 0);
-  lastPath = path;
-  try { await r.fn(...args.slice(1)); }
+  const old = quiet && path === lastPath && document.getElementById('main'), stays = !!old && !!old.firstChild && !old.querySelector('.spin.dark'); lastPath = path;
+  try { calm = stays ? [...old.childNodes] : null; let p; try { p = r.fn(...args.slice(1)); } finally { calm = null; } await p; }
   catch (e) {
-    if (e.code === 'auth' || e.code === 'blocked') return; console.error(e); if (my !== seq) return;
-    if (e.net) return M.offline();
+    if (e.code === 'auth' || e.code === 'blocked') return; if (stays && broke(e)) { if (my === seq && quiet === 'say') M.toast(M.msgOf(e), 'bad'); return; } console.error(e); if (my !== seq) return;
+    const main = document.getElementById('main');
+    if (e.net || (broke(e) && !(main && main.querySelector('.spin.dark')))) return M.offline();
     M.toast(M.msgOf(e), 'bad');
     /* never leave a page spinning: offer a retry where the loader was */
-    const main = document.getElementById('main');
     if (main && main.querySelector('.spin.dark')) fill(main, h('div', { class: 'card center', style: 'padding:30px 18px' }, h('h2', null, 'Sahifa ochilmadi'),
-      h('p', { class: 'muted' }, M.msgOf(e)), h('button', { class: 'btn', onclick: () => M.route(true) }, icon('refresh'), 'Qayta urinish')));
+      h('p', { class: 'muted' }, M.msgOf(e)), h('button', { class: 'btn', onclick: () => retry(true) }, icon('refresh'), 'Qayta urinish')));
   }
 };
 M.onAuthLost = (fn) => {

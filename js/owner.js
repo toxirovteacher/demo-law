@@ -10,12 +10,21 @@ M.invited = () => !!(S.tme && S.tme.no != null && !S.tme.owner);
 M.siteBase = () => location.origin + location.pathname.replace(/[^/]*$/, '');
 M.kabinetLink = (code) => M.siteBase() + 'kabinet#' + code;
 M.copy = async (text, said) => { try { await navigator.clipboard.writeText(text); M.toast(said || 'Nusxalandi', 'ok'); } catch (e) { prompt('Nusxalang:', text); } };
-/* the phone's own share window, else the clipboard */
-M.share = async (x) => { if (navigator.share) { try { await navigator.share(x); return; } catch (e) { if (e.name === 'AbortError') return; } } await M.copy([x.text, x.url].filter(Boolean).join('\n')); };
+/* the phone's own share window, else the clipboard; false = closed without sending */
+M.share = async (x, said) => { if (navigator.share) { try { await navigator.share(x); return true; } catch (e) { if (e.name === 'AbortError') return false; } } await M.copy([x.text, x.url].filter(Boolean).join('\n'), said); return true; };
 const invite = (name, code) => ({ title: brand(), text: `${name}, ${brand()} kabinetingiz havolasi:`, url: M.kabinetLink(code) });
 const linkBox = (name, code) => [h('p', { class: 'linkbox num', id: 'tchLink' }, M.kabinetLink(code)),
   h('div', { class: 'row', style: 'gap:8px' }, h('button', { class: 'btn grow', type: 'button', id: 'tchSend', onclick: () => M.share(invite(name, code)) }, icon('send', 's'), 'Yuborish'),
     h('button', { class: 'btn ghost', type: 'button', onclick: () => M.copy(M.kabinetLink(code), 'Havola nusxalandi') }, icon('copy', 's'), 'Nusxalash'))];
+/* a teacher keeps the own link: sent to oneself, from the card after the first password and from Sozlamalar */
+const sendMine = (code, id, then) => h('button', { class: 'btn grow', type: 'button', id, style: 'padding:0 10px', onclick: async () => { if (await M.share({ title: brand(), text: `${brand()}: kabinetimga kirish havolasi. Hech kimga bermang.`, url: M.kabinetLink(code) }, 'Havola nusxalandi. Uni o‘zingizga yuborib qo‘ying.') && then) then(); } }, icon('send', 's'), 'Havolani o‘zimga yuborish');
+/* 'keep' holds only the number of the class. The card does not show the link: students may be looking at the screen */
+const keepCard = () => {
+  if (M.demo || !S.tme || !S.tme.code || LS.get('keep') !== String(S.tme.no)) return null;
+  const off = () => { LS.del('keep'); el.remove(); }, el = h('section', { class: 'card', id: 'keepCard' }, h('div', { class: 'row between nw' }, h('h2', { style: 'margin:0' }, 'Havolangizni saqlab qo‘ying'), h('button', { class: 'iconbtn', type: 'button', id: 'keepNo', 'aria-label': 'Yopish', style: 'width:44px;height:44px;flex:none;margin:-6px -8px 0 0;align-self:flex-start', onclick: off }, icon('x'))), h('p', { class: 'muted', style: 'margin:6px 0 14px' }, 'Boshqa telefon yoki kompyuterda shu havola va parolingiz bilan kirasiz. Havola Sozlamalarda ham turadi.'),
+    h('div', { class: 'row' }, sendMine(S.tme.code, 'keepSend', off)));
+  return el;
+};
 
 /* ------------------------------------------------------------ the door: #/ustoz/<code> */
 const RULES = ['Faqat o‘z darslarim uchun foydalanaman', '18 yoshga to‘lmaganlar uchun ota-onaning yozma roziligini olaman', 'Natijalarni roziliksiz boshqalarga bermayman', 'So‘ralganda o‘quvchining ma’lumotlarini o‘chiraman'];
@@ -60,7 +69,8 @@ async function viewDoor(raw) {
     M.busy(go, true, '');
     try {
       const r = await rpc('teacher_setup', { p_code: code, p_login: null, p_password: pw.inp.value, p_name: name });
-      if (r.ok) { if (t && !r.owner) await rpc('t_settings_save', { p_token: r.token, p_set: { teacher: r.name, tg: t } }).catch(() => M.toast('Telegram saqlanmadi. Uni Sozlamalarda yozing.', 'bad')); return M.teacherIn(r, true); }
+      if (r.ok) { if (!r.owner) { LS.set('keep', r.no); if (LS.get('bytel') === String(r.no)) LS.set('bytel', 'x'); }      // a new link: whether the phone number still opens this class is not known here
+        if (t && !r.owner) await rpc('t_settings_save', { p_token: r.token, p_set: { teacher: r.name, tg: t } }).catch(() => M.toast('Telegram saqlanmadi. Uni Sozlamalarda yozing.', 'bad')); return M.teacherIn(r, true); }
       if (r.err === 'old_link') { fill(main, oldLink()); return; } err.textContent = M.msgOf(r.err); M.snd('no');
     } catch (x) { err.textContent = M.msgOf(x); }
     M.busy(go, false, 'Roziman, kabinetni ochish');
@@ -78,7 +88,13 @@ function pwForm(code, err) {
       if (r.err === 'blocked' || r.err === 'old_link') return M.route(true); err.textContent = r.err === 'bad_login' ? 'Parol noto‘g‘ri.' : M.msgOf(r.err); M.snd('no'); }
     catch (x) { err.textContent = M.msgOf(x); }
     M.busy(go, false, 'Kirish');
-  } }, h('label', { class: 'field' }, h('span', null, 'Parol'), pw.el), err, go, h('p', { class: 'small muted', style: 'margin:14px 0 0' }, 'Parolni unutdingizmi? Platforma egasidan yangi havola so‘rang.'), M.resetLink());
+  } }, h('label', { class: 'field' }, h('span', null, 'Parol'), pw.el), err, go, forgot());
+}
+/* where teachers have phone numbers the own reset comes first; the owner's button only when there is a way to reach him */
+function forgot() {
+  const own = M.resetLink(), w = M.askTeacher('Platforma egasiga yozish'), line = (...x) => h('p', { class: 'small muted', style: 'margin:14px 0 0' }, x);
+  return [own ? line('Parolni unutdingizmi? ', own) : null, line(own ? 'Kabinetni havola bilan olgan bo‘lsangiz, platforma egasidan yangi havola so‘rang.' : 'Parolni unutdingizmi? Platforma egasidan yangi havola so‘rang.'),
+    w ? h('a', { class: 'btn ghost block', id: 'askOwner', style: 'margin-top:12px;padding:0 10px', href: w.href, target: w.target, rel: w.rel }, icon(w.target ? 'send' : 'phone', 's'), w.t) : null];
 }
 /* #/ustoz on a device that knows an invited teacher; «Boshqa ustoz» goes to the plain screen */
 M.knownDoor = async () => {
@@ -115,14 +131,15 @@ M.startCard = (o) => {
   const inn = o.students - o.no_pw, own = M.paying(), steps =     // own: a class with a plan. In its trial Mock test 1 may be closed, so the way goes to the list
     [[o.students > 0, 'O‘quvchilarni qo‘shing', '#/t/oquvchilar', o.students ? `${o.students} o‘quvchi` : null], [o.maps > 0, own ? 'Birinchi mock testni guruhga bering' : 'Mock test 1 ni guruhga bering', own ? '#/t/topshiriqlar' : '#/t/material/mock-1', null],
     [o.students > 0 && !o.no_pw, 'Kirish kartalarini bering', '#/t/oquvchilar', o.students ? `${inn} / ${o.students} o‘quvchi kirdi` : null]];
-  if (steps.every((s) => s[0])) return null; const now = steps.findIndex((s) => !s[0]);
-  return h('section', { class: 'card', id: 'startCard' }, h('h2', null, 'Boshlash'), h('p', { class: 'small muted', style: 'margin:0 0 8px' }, 'Avval rozilik varaqalarini tarqating va imzolangan holda yig‘ib oling.'), h('button', { class: 'btn sm ghost', type: 'button', id: 'slipStart', onclick: () => M.slipPrint() }, icon('doc', 's'), 'Rozilik varaqasini chop etish'),
+  const keep = keepCard(); if (steps.every((s) => s[0])) return keep; const now = steps.findIndex((s) => !s[0]);
+  const card = h('section', { class: 'card', id: 'startCard' }, h('h2', null, 'Boshlash'), h('p', { class: 'small muted', style: 'margin:0 0 8px' }, 'Avval rozilik varaqalarini tarqating va imzolangan holda yig‘ib oling.'), h('button', { class: 'btn sm ghost', type: 'button', id: 'slipStart', onclick: () => M.slipPrint() }, icon('doc', 's'), 'Rozilik varaqasini chop etish'),
     h('ol', { class: 'steps3' }, steps.map(([d, t, href, sub], i) => h('li', { class: d ? 'd' : i === now ? 'n' : '' }, h('a', { href }, h('i', null, d ? icon('check', 's') : 'ABC'[i]), h('span', null, h('b', null, t), sub ? h('small', null, sub) : null), icon('next', 's'))))));
+  return o.students ? [card, keep] : [keep, card];      // the link first, but only until the work has begun
 };
 
 /* ------------------------------------------------------------ the owner: «Ustozlar» */
 const state = (t) => (!t.active ? ['bad', 'yopilgan'] : t.ready ? null : t.until ? ['warn', 'parol kutilmoqda'] : ['bad', 'havola eskirgan']);
-const numbers = (t) => [`${t.students} o‘quvchi`, `${t.maps} xarita`, t.tests ? `${t.tests} qog‘oz test` : null, t.seen ? M.ago(t.seen) : null].filter(Boolean).join(' · ');
+const numbers = (t) => [`${t.students} o‘quvchi`, `${t.maps} topshiriq`, t.tests ? `${t.tests} qog‘oz test` : null, t.seen ? M.ago(t.seen) : null].filter(Boolean).join(' · ');
 const onlyOwner = () => { if (M.many() && S.tme && S.tme.owner) return true; location.hash = '#/t'; return false; };
 const made = (r, title) => { const m = M.modal({ title, onClose: () => M.route(true), body: [h('p', { style: 'margin-top:0' }, 'Bu havola faqat ', h('b', null, r.name), ' uchun. U 7 kun ichida parol o‘rnatadi, keyin ham shu havoladan kiradi.'), linkBox(r.name, r.code)], foot: [h('button', { class: 'btn ghost grow', onclick: () => m.close() }, 'Yopish')] }); };
 function addTeacher() {
@@ -152,14 +169,18 @@ async function viewTeacher(id) {
       t.until ? h('p', { class: 'small muted', style: 'margin:6px 0 0' }, `Havola ${M.fmtDate(t.until)} gacha amal qiladi.`) : null, !t.active && t.closed ? h('p', { class: 'small muted', style: 'margin:6px 0 0' }, `Yopilgan: ${M.fmtDate(t.closed)}`) : null),
     h('div', { class: 'stack' }, inOrder(live ? h('button', { class: 'btn block' + (fresh ? ' ghost' : ''), id: 'tSend', onclick: () => M.share(invite(t.name, t.code)) }, icon('send', 's'), 'Havolani yuborish') : null,
       t.active ? h('button', { class: 'btn block' + (fresh ? '' : ' ghost'), id: 'tNew', onclick: async () => { if (!(await M.confirm('Eski havola, parol va ochiq kirishlar hozir to‘xtaydi. O‘quvchilarga ta’sir qilmaydi.', 'Yangi havola yaratish', false, 'Yangi havola'))) return; try { made(await call('o_teacher_link', { p_id: t.id }), 'Yangi havola tayyor'); } catch (e) { say(e); } } }, icon('refresh', 's'), 'Yangi havola') : null, cut),
-      t.active ? h('button', { class: 'btn danger soft block', id: 'tClose', onclick: async () => { if (await M.confirm(`${t.name} kira olmaydi. O‘quvchilari, xaritalari va natijalari saqlanadi.`, 'Kabinetni yopish', true, 'Kabinetni yopish')) set(false); } }, icon('lock', 's'), 'Kabinetni yopish')
+      t.active ? h('button', { class: 'btn danger soft block', id: 'tClose', onclick: async () => { if (await M.confirm(`${t.name} kira olmaydi. O‘quvchilari, topshiriqlari va natijalari saqlanadi.`, 'Kabinetni yopish', true, 'Kabinetni yopish')) set(false); } }, icon('lock', 's'), 'Kabinetni yopish')
         : h('button', { class: 'btn block', id: 'tOpen', onclick: () => set(true) }, 'Qayta ochish')),
     h('p', { class: 'small muted', style: 'margin-top:14px' }, 'O‘quvchilarining ismi va natijalari sizga ko‘rinmaydi.'));
 }
 /* cards in Sozlamalar */
 M.ownerCards = (st) => (!M.many() ? null : [st.owner ? h('a', { class: 'card row nw', id: 'ownTeachers', href: '#/t/ustozlar', style: 'text-decoration:none;color:var(--ink)' }, icon('users'), h('span', { class: 'grow' }, h('b', null, 'Ustozlar'), h('span', { class: 'small muted', style: 'display:block' }, 'Boshqa ustozlarga alohida kabinet')), icon('next')) : null, M.saleCard(st),
-  st.code ? h('div', { class: 'card', id: 'myLink' }, h('h2', null, 'Mening havolam'), h('p', { class: 'small muted' }, 'Boshqa telefon yoki kompyuterda shu havola va parolingiz bilan kirasiz. Uni hech kimga bermang.'), h('p', { class: 'linkbox num' }, M.kabinetLink(st.code)),
-    h('button', { class: 'btn ghost', type: 'button', onclick: () => M.copy(M.kabinetLink(st.code), 'Havola nusxalandi') }, icon('copy', 's'), 'Nusxalash')) : null]);
+  st.code ? h('div', { class: 'card', id: 'myLink' }, h('h2', null, 'Mening havolam'), h('p', { class: 'small muted' }, howIn()), h('p', { class: 'linkbox num' }, M.kabinetLink(st.code)),
+    h('div', { class: 'row', style: 'gap:8px' }, sendMine(st.code, 'mySend'), h('button', { class: 'btn ghost', type: 'button', onclick: () => M.copy(M.kabinetLink(st.code), 'Havola nusxalandi') }, icon('copy', 's'), 'Nusxalash'))) : null]);
+/* the server does not say whether a class has a phone number. Seen here at the sign-in: said plainly; a class with a plan: only «if»; the others came by a link */
+const howIn = () => (S.tme && LS.get('bytel') === String(S.tme.no) ? 'Boshqa telefon yoki kompyuterda telefon raqamingiz va parolingiz bilan kirasiz. Shu havola va parol bilan ham kirish mumkin. Uni hech kimga bermang.'
+  : M.paying() ? 'Telefon raqami bilan ro‘yxatdan o‘tgan bo‘lsangiz, boshqa telefon yoki kompyuterda ham raqam va parol bilan kirasiz. Shu havola va parol bilan ham kirish mumkin. Uni hech kimga bermang.'
+  : 'Boshqa telefon yoki kompyuterda shu havola va parolingiz bilan kirasiz. Uni hech kimga bermang.');
 
 M.on(/^ustoz\/([0-9A-Za-z]{8})$/, viewDoor);
 M.on(/^t\/k\/([0-9A-Za-z]{8})$/, viewHomeOf);

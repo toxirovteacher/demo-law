@@ -242,7 +242,7 @@ const rightText = (q) => (q.t === 'choice' ? q.o[q.a] : q.t === 'tf' ? (q.a ? 'T
 const givenText = (q, v) => (v == null || v === '' ? '' : q.t === 'choice' ? q.o[v] : q.t === 'tf' ? (v ? 'To‘g‘ri' : 'Noto‘g‘ri') : String(v));
 
 function renderExercise(root, sec, ctx) {
-  let ans = new Array(sec.questions.length).fill(null); const t0 = Date.now();
+  let ans = new Array(sec.questions.length).fill(null); const t0 = Date.now(), at = tok(), who = M.who('s');
   const wrap = protect(h('div'), null);
   root.append(wrap);
   HL.attach(wrap, hlKey(ctx, sec), M.QHL);
@@ -267,9 +267,11 @@ function renderExercise(root, sec, ctx) {
     if (ctx.mode === 'student') {
       const att = { id: M.uuid(), kind: 'exercise', material: ctx.mat.id, section: sec.id, map: ctx.map.id, step: ctx.step, score, total, secs: Math.round((Date.now() - t0) / 1000),
         answers: sec.questions.map((q, i) => [i + 1, givenText(q, ans[i]), res[i], rightText(q)]) };
-      if (M.xato) sec.questions.forEach((q, i) => M.xato.note({ k: `${ctx.mat.id}:${sec.id}:${i}`, att: att.id, mt: ctx.mat.title, st: sec.title, area: ctx.mat.area,
+      const same = tok() === at;      // somebody else signed in meanwhile: nothing goes into their list or their results, it waits for the one who did it
+      if (M.xato && same) sec.questions.forEach((q, i) => M.xato.note({ k: `${ctx.mat.id}:${sec.id}:${i}`, att: att.id, mt: ctx.mat.title, st: sec.title, area: ctx.mat.area,
         q: Object.assign(M.qkeep(q, sec, i + 1), { t: q.t, a: q.a, accept: q.accept }), given: givenText(q, ans[i]), right: rightText(q), why: q.why, src: q.src, ref: q.ref }, res[i]));
-      const r = await M.Q.send('s_attempt', { p_att: att }, att.id).catch((e) => { M.toast(M.msgOf(e), 'bad'); return null; });
+      if (!same) M.Q.add('s_attempt', { p_att: att }, att.id, who);
+      const r = same ? await M.Q.send('s_attempt', { p_att: att }, att.id).catch((e) => { M.toast(M.msgOf(e), 'bad'); return null; }) : null;
       if (r && r.queued) M.toast(M.notSent(r));
     }
     const items = M.withCases(sec, sec.questions.map((_, i) => i + 1), (n) => { const i = n - 1, q = sec.questions[i]; return h('div', { class: 'qcard ' + (res[i] ? 'ok' : 'no') }, M.qbody(q, { n, sec, hl: 'q' + n }),
@@ -301,19 +303,48 @@ M.exams = () => {      // all of this student's, for the home page
   return [...ids].map((id) => { const i = id.lastIndexOf(':'), mt = id.slice(0, i), x = id.slice(i + 1), w = waits(mt, x); return w && Object.assign(w, { mt, x, n: count(w.p.answers), of: (w.p.answers || []).length, href: `#/s/ish/${encodeURIComponent(mt)}/${encodeURIComponent(x)}` }); }).filter(Boolean);
 };
 M.examWaits = (mt, x) => { const w = waits(mt, x); return !!w && w.kind !== 'run'; };
-/* a begun exam is closed: its answers as they stand are the paper that is sent. The old note goes only when the new one is really there (a full phone stores nothing) */
-function toPaper(mt, x, r) {
-  const k = M.exKey('mockpend', mt, x), p = { id: r.id, answers: Array.from(r.answers, (a) => String(a || '').trim()), secs: Math.max(0, Math.round((Math.min(Date.now(), endOf(r)) - r.start) / 1000)), t: r.t, map: r.map, step: r.step };
-  LS.put(k, p); if (LS.get(k)) LS.del(M.exKey('mock', mt, x)); return p;
+M.examRuns = (mt, x) => { const r = LS.json(M.exKey('mock', mt, x), null); return r && r.start && Date.now() < endOf(r) && !M.examWaits(mt, x) ? endOf(r) : 0; };      // begun and still going, also without an answer: until when
+/* where an exam that is not over belongs: the task and step it was begun in. One that does not say (older), or whose task is gone (`sure` is false): the first task with this mock that is open now; when none is, the first of them, but only for an exam with answers (one without has nothing to send, and the closed step would refuse it) */
+M.examHome = (maps, mt, x) => {
+  const w = waits(mt, x), r = w ? w.p : M.examRuns(mt, x) ? LS.json(M.exKey('mock', mt, x), null) : null; if (!r) return null;
+  const l = maps.flatMap((m) => m.steps.map((s, i) => ({ m, i, s }))).filter(({ s }) => s.k === 'mock' && s.m === mt && s.x === x), at = l.find((y) => y.m.id === r.map && y.i === r.step) || l.find((y) => y.m.id === r.map);
+  if (at) return { m: at.m, i: at.i, sure: true };
+  const y = l.find((z) => z.i === M.nextStep(z.m)) || l.find((z) => z.i < M.nextStep(z.m)) || (w ? l[0] : null); return y ? { m: y.m, i: y.i, sure: false } : null;
+};
+/* The page of an exam belongs to the student it was opened by (`me`). Another tab may have signed somebody else in since: then nothing is sent, it waits under the ID of the one who sat it */
+const keyOf = (me, kind, mt, x) => [kind, me || '?', mt, x].join(':'), other = (me) => !!tok() && M.meId() !== me;
+function notYours(root, me, again) {
+  fill(root, sayCard('info', 'Imtihon yuborilmadi', `Bu telefonda endi boshqa o‘quvchi kirgan. Javoblaringiz telefonda saqlandi: ID ${me} bilan qayta kirsangiz, bosh sahifada «Yuborilmagan imtihon» bo‘lib turadi.`,
+    /^[1-9]\d{4}$/.test(me) ? h('a', { class: 'btn block', id: 'backIn', href: '#/kirish/' + me }, `ID ${me} bilan kirish`) : null, h('button', { class: 'btn ghost block', id: 'sendAgain', onclick: again }, icon('refresh', 's'), 'Qayta yuborish')));
 }
-async function handIn(p, mt, x, map, step, codes) {
-  const me = M.meId(), pend = M.exKey('mockpend', mt, x), run = M.exKey('mock', mt, x), last = M.exKey('mocklast', mt, x);
+/* a begun exam is closed: its answers as they stand are the paper that is sent. The old note goes only when the new one is really there (a full phone stores nothing) */
+function toPaper(me, mt, x, r) {
+  const k = keyOf(me, 'mockpend', mt, x), p = { id: r.id, answers: Array.from(r.answers, (a) => String(a || '').trim()), secs: Math.max(0, Math.round((Math.min(Date.now(), endOf(r)) - r.start) / 1000)), t: r.t, map: r.map, step: r.step };
+  LS.put(k, p); if (LS.get(k)) LS.del(keyOf(me, 'mock', mt, x)); return p;
+}
+async function handIn(me, p, mt, x, map, step, codes) {
+  const [pend, run, last, rev] = ['mockpend', 'mock', 'mocklast', 'korib'].map((k) => keyOf(me, k, mt, x));
   const r = await rpc('s_mock_submit', { p_token: tok(), p_id: p.id, p_material: mt, p_section: x, p_answers: p.answers, p_secs: p.secs, p_map: map, p_step: step });
-  LS.del(pend); if ((LS.json(run, null) || {}).id === p.id) LS.del(run); if (r && r.total) LS.put(last, { score: r.score, total: r.total, at: new Date().toISOString(), map, step });
+  LS.del(pend); if ((LS.json(run, null) || {}).id === p.id) LS.del(run); LS.del(rev); if (r && r.total) LS.put(last, { score: r.score, total: r.total, at: new Date().toISOString(), map, step });
   /* the area split of this mock, for the Tahlil page (the server keeps the answers; this device keeps the split) */
   if (r && r.areas && me) { const k = 'mockar:' + me, l = LS.json(k, []).filter((y) => y.id !== p.id); l.push({ id: p.id, m: mt, at: r.at, areas: r.areas, codes: codes ? codes(r) : {} }); LS.put(k, l.slice(-60)); }
   if (M.mockSeen && r && r.total) M.mockSeen({ id: me }, mt, r.score, r.total, r.at);
   return r;
+}
+/* a mock that has been handed in is a step that is done: counted here, once; the review stays where it is. `t`: the sign-in it was handed in with (somebody else may be here by now).
+   The home data is only old now, not gone: the teacher's contact in it is still needed on this page. Counted after the student went back to home or to the task: that page is drawn again. Refused (an earlier step is open, the map is gone, no connection): null, and «Bajardim» stays for later */
+async function counted(main, map, step, r, t) {
+  if (!map || step == null || !t || tok() !== t) return null;
+  try {
+    const c = await rpc('s_mark', { p_token: t, p_map: map, p_step: step, p_done: true, p_info: `${r.score}/${r.total}` }); if (S.home) S.home._at = 0; if (tok() === t) LS.del(M.exKey('open', map, step));
+    if (c.gain > 0 && main.isConnected) { M.xpFly(c.gain); M.snd('xp'); M.vib([30, 40, 50]); } if (tok() === t) M.news('s', 's/map/' + map); return c;
+  } catch (e) { return null; }
+}
+/* the button under a result: it waits while the step is being counted, then leads on; not counted: «Bajardim» */
+function doneBtn(ctx, r, t, cls) {
+  const box = h('span', { style: 'display:contents' }), draw = () => fill(box, ctx.done ? ctx.onward(cls) : h('button', { class: cls, onclick: (e) => ctx.finish(e.currentTarget, `${r.score}/${r.total}`) }, 'Bajardim'));
+  if (!t || ctx.done) draw(); else { fill(box, h('button', { class: cls, disabled: true, 'aria-label': 'Saqlanmoqda' }, h('span', { class: 'spin' }))); ctx.count(r, t).then(draw); }
+  return box;
 }
 const sayCard = (ic, t, say, ...foot) => h('div', { class: 'card center', style: 'padding:30px 18px' }, icon(ic, 'l'), h('h2', null, t), h('p', { class: 'muted' }, say), h('div', { class: 'stack' }, foot));
 const counting = (root) => fill(root, h('div', { class: 'card center', style: 'padding:40px' }, h('span', { class: 'spin dark' }), h('p', { class: 'muted', style: 'margin-top:12px' }, 'Natija hisoblanmoqda…')));
@@ -321,28 +352,29 @@ const sureDrop = () => M.confirm('Belgilagan javoblaringiz butunlay o‘chirilad
 /* not sent: said why, kept; only an exam that was refused may be deleted, by the student */
 function kept(root, e, again, drop) {
   const wait = M.later(e);
-  fill(root, sayCard('info', wait ? 'Ish saqlandi' : 'Hozir qabul qilinmadi', e.net ? 'Internet yo‘q. Javoblaringiz telefonda saqlandi — internet qaytgach, shu sahifani oching yoki «Qayta yuborish»ni bosing.'
-    : e.code === 'paused' ? 'Savollar yangilanmoqda. Javoblaringiz telefonda saqlandi — ustozingiz qayta ochgach, «Qayta yuborish»ni bosing.' : wait ? 'Server hozir javob bermadi. Javoblaringiz telefonda saqlandi — birozdan so‘ng «Qayta yuborish»ni bosing.'
+  fill(root, sayCard('info', wait ? 'Ish saqlandi' : 'Hozir qabul qilinmadi', e.net && M.noNet() ? 'Internet yo‘q. Javoblaringiz telefonda saqlandi — internet qaytgach, shu sahifani oching yoki «Qayta yuborish»ni bosing.'
+    : e.code === 'paused' ? 'Savollar yangilanmoqda. Javoblaringiz telefonda saqlandi — ustozingiz qayta ochgach, «Qayta yuborish»ni bosing.' : wait ? `${M.away(e) || 'Server hozir javob bermadi'}. Javoblaringiz telefonda saqlandi — birozdan so‘ng «Qayta yuborish»ni bosing.`
     : `${e.code === 'not_found' ? 'Ustozingiz bu imtihonni yopgan bo‘lishi mumkin.' : M.msgOf(e)} Javoblaringiz telefonda saqlandi. Ustozingizga ayting, keyin qayta yuboring.`,
     h('button', { class: 'btn block', id: 'sendAgain', onclick: again }, icon('refresh', 's'), 'Qayta yuborish'), wait ? null : h('button', { class: 'btn ghost block', id: 'dropPaper', onclick: drop }, 'O‘chirish')));
 }
 /* a finished exam from before exams carried their student: ask, never guess */
 function whose(root, t, p, mt, x, yes, no) {
-  fill(root, sayCard('info', 'Bu telefonda yuborilmagan imtihon bor', `${t}. U siznikimi?`, h('button', { class: 'btn block', id: 'pendYes', onclick: () => { const k = M.exKey('mockpend', mt, x); delete p.no; LS.put(k, p); if (LS.get(k)) LS.del(lostKey(mt, x)); yes(p); } }, 'Ha, meniki. Yuborish'),
-    h('button', { class: 'btn ghost block', id: 'pendNo', onclick: () => { p.no = (p.no || []).concat(M.meId()); LS.put(lostKey(mt, x), p); no(); } }, 'Yo‘q, meniki emas')));
+  const me = M.meId();
+  fill(root, sayCard('info', 'Bu telefonda yuborilmagan imtihon bor', `${t}. U siznikimi?`, h('button', { class: 'btn block', id: 'pendYes', onclick: () => { const k = keyOf(me, 'mockpend', mt, x); delete p.no; LS.put(k, p); if (LS.get(k)) LS.del(lostKey(mt, x)); yes(p); } }, 'Ha, meniki. Yuborish'),
+    h('button', { class: 'btn ghost block', id: 'pendNo', onclick: () => { p.no = (p.no || []).concat(me); LS.put(lostKey(mt, x), p); no(); } }, 'Yo‘q, meniki emas')));
 }
 /* the time ran out while the page was closed: a glance of one minute is not handed in without asking */
 const late = (root, t, r, send, drop, label) => fill(root, sayCard('clock', 'Imtihon vaqti tugagan', `${t}: ${r.answers.length} tadan ${count(r.answers)} ta javob belgilangan. Shu holicha topshiriladi.`,
   h('button', { class: 'btn block', id: 'lateSend', onclick: send }, 'Topshirish'), h('button', { class: 'btn ghost block', id: 'lateDrop', onclick: drop }, label)));
 /* the questions cannot be opened, but an exam waits */
 function closedExam(main, o) {
-  const w = waits(o.mt, o.x); if (!w) return false; const t = w.p.t || o.t || 'Mock imtihon', again = () => M.route(true), drop = async () => { if (!(await sureDrop())) return; for (const k of ['mockpend', 'mock']) { const y = M.exKey(k, o.mt, o.x); if ((LS.json(y, null) || {}).id === w.p.id) LS.del(y); } location.hash = '#/s'; };      // only the one that was shown
-  const send = async (p) => { counting(main); let r; try { r = await handIn(p, o.mt, o.x, o.map, o.step); } catch (e) { if (e.code !== 'auth') kept(main, e, again, drop); return; }
+  const w = waits(o.mt, o.x), me = M.meId(); if (!w) return false; const t = w.p.t || o.t || 'Mock imtihon', again = () => M.route(true), drop = async () => { if (!(await sureDrop())) return; for (const k of ['mockpend', 'mock']) { const y = keyOf(me, k, o.mt, o.x); if ((LS.json(y, null) || {}).id === w.p.id) LS.del(y); } location.hash = '#/s'; };      // only the one that was shown
+  const send = async (p) => { if (other(me)) return notYours(main, me, () => send(p)); const at = tok(); counting(main); let r; try { r = await handIn(me, p, o.mt, o.x, o.map, o.step); } catch (e) { if (e.code !== 'auth') kept(main, e, again, drop); return; }
     S.home = null; M.snd('done'); fill(main, resHead(t, r), resParts(r), h('p', { class: 'muted center' }, 'Savollar hozir yopiq, shuning uchun faqat ball ko‘rinadi.'),
-      h('div', { class: 'stack' }, o.finish && !o.done ? h('button', { class: 'btn block', onclick: (e) => o.finish(e.currentTarget, `${r.score}/${r.total}`) }, 'Bajardim') : null, h('a', { class: 'btn ghost block', href: '#/s' }, 'Topshiriqlarga qaytish'))); window.scrollTo(0, 0); };
-  if (w.kind === 'done') send(w.p); else if (w.kind === 'lost') whose(main, t, w.p, o.mt, o.x, send, again); else if (w.kind === 'late') late(main, t, w.p, () => send(toPaper(o.mt, o.x, w.p)), drop, 'O‘chirish');
-  else fill(main, sayCard('lock', 'Savollar hozir ochilmadi', `${o.err && o.err.net ? 'Internet yo‘q. ' : ''}${t}: ${w.p.answers.length} tadan ${count(w.p.answers)} ta javob belgilangan, ular telefonda saqlangan. Vaqt ${M.fmtTime(endOf(w.p))} gacha.`, h('button', { class: 'btn block', onclick: again }, icon('refresh', 's'), 'Qayta ochib ko‘rish'),
-    h('button', { class: 'btn ghost block', id: 'runSend', onclick: async () => { if (await M.confirm('Keyin javoblarni o‘zgartirib bo‘lmaydi. Ish topshirilsinmi?', 'Topshirish')) send(toPaper(o.mt, o.x, w.p)); } }, 'Shu holicha topshirish')));
+      h('div', { class: 'stack' }, o.ctx ? doneBtn(o.ctx, r, at, 'btn block') : null, h('a', { class: 'btn ghost block', href: '#/s' }, 'Topshiriqlarga qaytish'))); window.scrollTo(0, 0); if (!o.ctx) counted(main, o.map, o.step, r, at); };
+  if (w.kind === 'done') send(w.p); else if (w.kind === 'lost') whose(main, t, w.p, o.mt, o.x, send, again); else if (w.kind === 'late') late(main, t, w.p, () => send(toPaper(me, o.mt, o.x, w.p)), drop, 'O‘chirish');
+  else fill(main, sayCard('lock', 'Savollar hozir ochilmadi', `${o.err && M.away(o.err) ? M.away(o.err) + '. ' : ''}${t}: ${w.p.answers.length} tadan ${count(w.p.answers)} ta javob belgilangan, ular telefonda saqlangan. Vaqt ${M.fmtTime(endOf(w.p))} gacha.`, h('button', { class: 'btn block', onclick: again }, icon('refresh', 's'), 'Qayta ochib ko‘rish'),
+    h('button', { class: 'btn ghost block', id: 'runSend', onclick: async () => { if (await M.confirm('Keyin javoblarni o‘zgartirib bo‘lmaydi. Ish topshirilsinmi?', 'Topshirish')) send(toPaper(me, o.mt, o.x, w.p)); } }, 'Shu holicha topshirish')));
   return true;
 }
 const resHead = (t, r, more) => { const pct = Math.round(r.score / r.total * 100); return h('div', { class: 'card result-head' }, h('div', { class: 'ring', style: `--p:${pct};--c:${pct >= 70 ? 'var(--ok)' : pct >= 45 ? 'var(--gold-b)' : 'var(--red)'}` }, h('b', null, r.score, h('small', null, '/' + r.total))),
@@ -351,30 +383,37 @@ const resParts = (r) => h('div', { class: 'card' }, h('h3', null, 'Qismlar bo‘
   Object.keys(r.areas).sort().map((a) => h('tr', null, h('td', { class: 'muted' }, M.AREA[a] || a), h('td', { class: 'num' }, `${r.areas[a].score}/${r.areas[a].total}`))))));
 
 /* ------------------------------------------------------------ mock exam */
+/* the full review of the last hand-in stays on this phone ('korib:<ID>:…'), one per mock, until the student signs out. Changed questions: it no longer fits, so it is not shown */
+const sumOf = (sec) => { let x = 0; for (const c of JSON.stringify(sec.questions.map((q) => [q.q, q.o]))) x = (x * 31 + c.charCodeAt(0)) | 0; return x; };
 function renderMock(root, sec, ctx) {
   if (ctx.mode !== 'student') return previewMock(root, sec, ctx);
-  const mt = ctx.mat.id, key = M.exKey('mock', mt, sec.id), pend = M.exKey('mockpend', mt, sec.id), lastKey = M.exKey('mocklast', mt, sec.id);
+  const mt = ctx.mat.id, me = M.meId(), [key, pend, lastKey, revKey] = ['mock', 'mockpend', 'mocklast', 'korib'].map((k) => keyOf(me, k, mt, sec.id));
   const total = sec.questions.length, secsAll = (sec.minutes || 90) * 60, w = waits(mt, sec.id), st = LS.json(key, null);
   if (w && w.kind === 'done') return submit(w.p);
   if (w && w.kind === 'lost') return whose(root, sec.title, w.p, mt, sec.id, submit, () => renderMock(root, sec, ctx));
-  if (w && w.kind === 'late') return late(root, sec.title, w.p, () => submit(toPaper(mt, sec.id, w.p)), async () => { if (await sureDrop()) { LS.del(key); rules(null); } }, 'O‘chirib, yangidan boshlash');
+  if (w && w.kind === 'late') return late(root, sec.title, w.p, () => submit(toPaper(me, mt, sec.id, w.p)), async () => { if (await sureDrop()) { LS.del(key); rules(null); } }, 'O‘chirib, yangidan boshlash');
   rules(st && Date.now() < endOf(st) ? st : null);
 
   function rules(st0) {
-    fill(root, h('div', { class: 'card' }, h('div', { class: 'row', style: 'gap:14px;align-items:flex-start' }, h('div', { class: 'sheet-step', style: 'margin:0' }, h('div', { class: 'kind' }, icon('clock'))),
+    const last = LS.json(lastKey, null), old = st0 || !last ? null : LS.json(revKey, null), rev = old && old.r && old.r.score === last.score && old.q === sumOf(sec) ? old : null;
+    const mine = !!last && ((last.map === ctx.map.id && last.step === ctx.step) || (!!S.home && !S.home.maps.some((y) => y.id === last.map)));      // the result is this step's; also when the task it was sat in has been taken away since
+    fill(root, st0 ? h('section', { class: 'card', id: 'mockRun' }, h('h2', { style: 'margin:0 0 4px' }, 'Imtihon davom etmoqda'), h('p', { class: 'muted', style: 'margin:0 0 14px' }, `${total} tadan ${count(st0.answers)} ta javob belgilangan. Vaqt ${M.fmtTime(endOf(st0))} gacha.`),
+        h('div', { class: 'stack' }, h('button', { class: 'btn big block', onclick: () => exam(st0) }, icon('play', 's'), `Davom etish (${M.mmss(secsAll - (Date.now() - st0.start) / 1000)} qoldi)`),
+          h('button', { class: 'btn ghost block', onclick: async () => { if (await M.confirm('Boshlangan urinish o‘chirilib, yangi imtihon boshlansinmi?', 'Yangidan boshlash', true)) { if (!other(me)) LS.del(key); exam(null); } } }, 'Yangidan boshlash'))) : null,
+      h('div', { class: 'card' }, h('div', { class: 'row', style: 'gap:14px;align-items:flex-start' }, h('div', { class: 'sheet-step', style: 'margin:0' }, h('div', { class: 'kind' }, icon('clock'))),
         h('div', { class: 'grow' }, h('h2', { style: 'margin:0 0 4px' }, sec.title), h('div', { class: 'muted' }, `${total} topshiriq · ${sec.minutes} daqiqa`))),
       h('hr', { class: 'sep' }), h('ul', { class: 'mrules' }, sec.rules.map((r) => h('li', null, icon('check', 's'), h('span', null, r)))),
       h('div', { class: 'row' }, sec.parts.map((p) => h('span', { class: 'badge new' }, `${p.title}: ${p.from}–${p.to}`))),
       ctx.mat && ctx.mat.status === 'draft' ? h('div', { class: 'proof', style: 'margin:14px 0 0' }, icon('info'), h('div', null, M.draftSay('Bu savollar ustoz tekshiruvida.'))) : null,
-      (() => { const last = LS.json(lastKey, null); return last && last.total ? h('div', { class: 'proof', style: 'margin:14px 0 0' }, icon('check'),
+      last && last.total ? h('div', { class: 'proof', style: 'margin:14px 0 0' }, icon('check'),
         h('div', null, `Oxirgi natijangiz: ${last.score}/${last.total} (${Math.round(last.score / last.total * 100)}%) · ${M.fmtDate(last.at)}. Qayta topshirsangiz, yangi natija ham saqlanadi.`,
-          ctx.mode === 'student' && !ctx.done && last.map === ctx.map.id && last.step === ctx.step ? h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn soft', id: 'mockDone', onclick: (e) => ctx.finish(e.currentTarget, `${last.score}/${last.total}`) }, 'Bajardim')) : null)) : null; })(),
-      h('div', { style: 'height:16px' }),
-      st0 ? h('div', { class: 'stack' }, h('button', { class: 'btn big block', onclick: () => exam(st0) }, icon('play', 's'), `Davom etish (${M.mmss(secsAll - (Date.now() - st0.start) / 1000)} qoldi)`),
-        h('button', { class: 'btn ghost block', onclick: async () => { if (await M.confirm('Boshlangan urinish o‘chirilib, yangi imtihon boshlansinmi?', 'Yangidan boshlash', true)) { LS.del(key); exam(null); } } }, 'Yangidan boshlash'))
-        : h('button', { class: 'btn big block', id: 'mockStart', onclick: () => exam(null) }, icon('play', 's'), ctx.done ? 'Qayta topshirish' : 'Imtihonni boshlash')));
+          h('div', { class: 'row', style: 'margin-top:10px' }, rev ? h('button', { class: 'btn soft', id: 'openRev', onclick: () => { M.snd('open'); result(rev.r, rev.id, { mine }); } }, 'Javoblar tahlilini ochish') : null,
+            !ctx.done && mine ? h('button', { class: 'btn soft', id: 'mockDone', onclick: (e) => ctx.finish(e.currentTarget, `${last.score}/${last.total}`) }, 'Bajardim') : null))) : null,
+      st0 ? null : h('div', { style: 'height:16px' }),
+      st0 ? null : h('button', { class: 'btn big block', id: 'mockStart', onclick: () => exam(null) }, icon('play', 's'), ctx.done ? 'Qayta topshirish' : 'Imtihonni boshlash')));
   }
   function exam(st0) {
+    if (other(me)) return M.route(true);      // an old page: drawn anew for the student who is here now
     if (!st0) HL.clear(hlKey(ctx, sec));   // a new attempt starts with a clean paper
     const s = st0 || { id: M.uuid(), start: Date.now(), answers: new Array(total).fill('') };
     Object.assign(s, { end: s.start + secsAll * 1000, t: ctx.mat.title || sec.title, map: ctx.map.id, step: ctx.step });      // so that it can be sent without the questions, whatever becomes of the class
@@ -424,10 +463,10 @@ function renderMock(root, sec, ctx) {
       timer.classList.toggle('low', left < 300);
       if (left < 900 && left >= 300 && !s.w15) { s.w15 = 1; save(); M.snd('tap'); M.vib(40); M.toast('15 daqiqa qoldi. Qog‘oz imtihonda javoblarni varaqaga ko‘chirish vaqti.'); }
       if (left < 300 && !warned) { warned = true; M.snd('lock'); M.vib([60, 40, 60]); M.toast('5 daqiqa qoldi'); }
-      if (left <= 0) { clearInterval(iv); M.toast('Vaqt tugadi — ish topshirildi'); finish(); }
+      if (left <= 0) { clearInterval(iv); M.toast(other(me) ? 'Vaqt tugadi' : 'Vaqt tugadi — ish topshirildi'); finish(); }
     };
     const iv = setInterval(tick, 1000); stops.push(() => clearInterval(iv)); tick();
-    const finish = () => { clearInterval(iv); submit(toPaper(mt, sec.id, s)); };
+    const finish = () => { clearInterval(iv); submit(toPaper(me, mt, sec.id, s)); };
     sendBtn.onclick = async () => {
       const blank = s.answers.filter((x) => !String(x).trim()).length;
       const fl = flags().length ? ` ${flags().length} ta savol «keyin qaytish» deb belgilangan.` : '';
@@ -437,17 +476,20 @@ function renderMock(root, sec, ctx) {
     drawPart();
   }
   async function submit(p) {
-    counting(root); let r;
-    try { r = await handIn(p, mt, sec.id, ctx.map.id, ctx.step, topicsOf); }
+    if (other(me)) return notYours(root, me, () => submit(p));
+    const at = tok(); counting(root); let r;
+    try { r = await handIn(me, p, mt, sec.id, ctx.map.id, ctx.step, topicsOf); }
     catch (e) { if (e.code !== 'auth') kept(root, e, () => submit(p), async () => { if (await sureDrop()) { LS.del(pend); rules(null); } }); return; }      // auth: the exam waits and goes out after the next sign-in
-    result(r, p.id);
+    if (r.review && tok() === at) LS.put(revKey, { r, id: p.id, q: sumOf(sec) });
+    result(r, p.id, { at });
   }
   /* a function, not a const: a saved exam is handed in before this line would run */
   function topicsOf(r) { const ok = {}; (r.review || []).forEach((x) => { ok[x.n] = x.ok; }); return M.byTopic(sec.questions, (i) => ok[i + 1]); }
-  function result(r, attId) {
+  /* at: just handed in, with this sign-in: celebrated, noted, counted. Without it: the kept review, opened again; mine: it belongs to this step */
+  function result(r, attId, { at, mine }) {
     const pct = Math.round(r.score / r.total * 100), topics = topicsOf(r);
-    M.snd(pct >= 60 ? 'cert' : 'done'); if (pct >= 60) M.confetti();
-    if (M.xato && r.review) r.review.forEach((x) => {
+    if (at) { M.snd(pct >= 60 ? 'cert' : 'done'); if (pct >= 60) M.confetti(); }
+    if (at && tok() === at && M.xato && r.review) r.review.forEach((x) => {
       const q = sec.questions[x.n - 1]; if (!q) return;
       const L = (c) => (q.o && c ? `${c}) ${q.o['ABCD'.indexOf(c)] || ''}` : c || '');
       M.xato.note({ k: `${ctx.mat.id}:${sec.id}:${x.n - 1}`, att: attId || '', mt: ctx.mat.title, st: sec.title, area: q.area,
@@ -468,8 +510,8 @@ function renderMock(root, sec, ctx) {
     fill(root, resHead(sec.title, r, r.secs >= 60 ? h('p', { class: 'muted small' }, `O‘rtacha har topshiriqqa ${M.mmss(r.secs / r.total)}. Imtihonda bittasiga ${M.mmss(secsAll / r.total)} to‘g‘ri keladi.`) : null), resParts(r),
       Object.keys(topics).length ? h('div', { class: 'card' }, h('h3', null, 'Mavzular bo‘yicha'), M.topicRows(topics)) : null,
       h('div', { class: 'row between', style: 'margin:18px 2px 6px' }, h('h3', { style: 'margin:0' }, 'Javoblar tahlili'), tog), rev,
-      h('div', { class: 'donebar' }, h('button', { class: 'btn ghost grow big', onclick: async () => { if (await M.confirm('Yangi urinish boshlansinmi? Bu natija profilingizda saqlanib qoladi.', 'Qayta topshirish')) rules(null); } }, icon('refresh', 's'), 'Qayta topshirish'),
-        h('button', { class: 'btn grow big', disabled: ctx.done, onclick: (e) => ctx.finish(e.currentTarget, `${r.score}/${r.total}`) }, ctx.done ? 'Bajarilgan' : 'Bajardim')));
+      h('div', { class: 'donebar' }, !at ? h('button', { class: 'btn ghost grow big', onclick: () => { rules(null); window.scrollTo(0, 0); } }, icon('back', 's'), 'Orqaga') : h('button', { class: 'btn ghost grow big', style: 'padding:0 12px', onclick: async () => { if (await M.confirm('Yangi urinish boshlansinmi? Bu natija profilingizda saqlanib qoladi.', 'Qayta topshirish')) rules(null); } }, icon('refresh', 's'), 'Qayta topshirish'),
+        at || mine || ctx.done ? doneBtn(ctx, r, at, 'btn grow big') : null));
     drawRev(); window.scrollTo(0, 0);
   }
 }
@@ -494,41 +536,49 @@ M.renderSection = renderSection;
 
 async function viewStep(mapId, stepStr) {
   const step = +stepStr, all = M.exams(), here = all.find((x) => x.p.map === mapId && x.p.step === step) || all.find((x) => !x.p.map);      // an exam that was begun at this address (older ones do not say where)
-  let d; try { d = await M.loadHome(); } catch (e) { if (e.net && here) { location.replace(here.href); return; } throw e; }
+  const from = location.hash; let d; try { d = await M.loadHome(); } catch (e) { if (location.hash !== from) return; if (e.net && here) { location.replace(here.href); return; } throw e; } if (location.hash !== from) return;
   const m = d.maps.find((x) => x.id === mapId);
   if (!m || !m.steps[step]) { if (here) location.replace(here.href); else location.hash = '#/s'; return; }
-  const s = m.steps[step], next = M.nextStep(m), done = m.done.includes(step), wait = s.k === 'mock' && !!waits(s.m, s.x);      // what waits comes before every «not now»
+  const s = m.steps[step], next = M.nextStep(m), done = m.done.includes(step), own = s.k === 'mock' ? M.examHome(d.maps, s.m, s.x) : null;
+  if (own && (own.m !== m || own.i !== step) && (own.sure || step > next)) { location.replace(`#/s/o/${own.m.id}/${own.i}`); return; }      // this mock is going on (or waits) in another task: there it counts
+  const wait = s.k === 'mock' && !!waits(s.m, s.x);      // what waits comes before every «not now»
   if (step > next && !wait) { M.toast('Avval oldingi qadamni bajaring', 'bad'); location.hash = '#/s/map/' + mapId; return; }
   const main = M.page({ title: s.t, sub: `${step + 1}/${m.steps.length} · ${m.title}`, back: M.isMock(m) && M.hasHub(d) ? '#/s/mocklar' : '#/s/map/' + mapId, cls: 'player' });
+  /* where a done step leads: to the next one, after the last to the certificate (or the set of mocks) */
+  let fin = m.done.length >= m.steps.length; const hub = M.isMock(m) && M.hasHub(d), on = () => (!fin ? `#/s/map/${m.id}` : hub ? '#/s/mocklar' : `#/s/sert/${m.id}`);
   const finish = async (btn, info) => {
     M.busy(btn, true, '');
     try {
       const r = await rpc('s_mark', { p_token: tok(), p_map: m.id, p_step: step, p_done: true, p_info: info });
-      S.home = null; LS.del(M.exKey('open', m.id, step)); M.celebrate(r.gain, r.finished);
+      S.home = null; LS.del(M.exKey('open', m.id, step)); fin = r.finished; M.celebrate(r.gain, r.finished);
       const from = location.hash;   // don't pull the student back if they already went elsewhere
-      setTimeout(() => { if (location.hash === from) location.hash = !r.finished ? `#/s/map/${m.id}` : M.isMock(m) && M.hasHub(d) ? '#/s/mocklar' : `#/s/sert/${m.id}`; }, r.gain ? 1300 : 200);
+      setTimeout(() => { if (location.hash === from) location.hash = on(); }, r.gain ? 1300 : 200);
     } catch (e) {
       M.busy(btn, false, 'Bajardim');
-      if (e.code === 'need_proof') { M.snd('no'); M.toast(s.k === 'lesson' ? 'Dars kamida 1 daqiqa ochiq turishi kerak.' : 'Natija hali saqlanmadi. Internetni tekshirib, qayta urinib ko‘ring.', 'bad'); }
+      if (e.code === 'need_proof') { M.snd('no'); M.toast(s.k === 'lesson' ? 'Dars kamida 1 daqiqa ochiq turishi kerak.' : `Natija hali yetib bormadi. ${M.noNet() ? 'Internetni tekshirib' : 'Birozdan so‘ng'} qayta urinib ko‘ring.`, 'bad'); }
       else M.toast(M.msgOf(e), 'bad');
     }
   };
-  const sendOnly = (err) => wait && closedExam(main, { mt: s.m, x: s.x, t: m.title, map: m.id, step, done, finish, err });
+  const ctx = { mode: 'student', map: m, step, done, finish, onward: (cls) => h('a', { class: cls, id: 'mockOn', href: on(), style: 'flex-shrink:0;padding:0 14px' }, !fin ? 'Davom etish' : hub ? 'Mocklar' : 'Sertifikat', icon('next', 's')),
+    count: async (r, t) => { const c = await counted(main, m.id, step, r, t); if (c) { ctx.done = true; fin = c.finished; } } };
+  const sendOnly = (err) => wait && closedExam(main, { mt: s.m, x: s.x, t: m.title, map: m.id, step, ctx, err });
   M.loading(main);
-  let mat; try { mat = await material(s.m); } catch (e) { if (e.code === 'auth') throw e; if (sendOnly(e)) return; if (e.code !== 'read_only') throw e; fill(main, h('div', { class: 'card center', style: 'padding:30px 18px' }, icon('lock', 'l'), h('h2', null, 'Hozir yopiq'), h('p', { class: 'muted' }, 'Bu topshiriq hozir yopiq. Ustozingizdan so‘rang.'), h('a', { class: 'btn', href: '#/s' }, 'Topshiriqlarga qaytish'))); return; }
+  let mat; try { mat = await material(s.m); } catch (e) { if (e.code === 'auth') throw e; if (sendOnly(e)) return; if (e.code !== 'read_only') throw e;
+    const last = s.k === 'mock' ? LS.json(M.exKey('mocklast', s.m, s.x), null) : null, safe = !last || !last.total ? '' : ` Natijangiz saqlangan: ${last.score}/${last.total}.${LS.get(M.exKey('korib', s.m, s.x)) ? ' Javoblar tahlili shu telefonda turibdi, topshiriq qayta ochilganda ko‘rinadi.' : ''}`;
+    fill(main, h('div', { class: 'card center', style: 'padding:30px 18px' }, icon('lock', 'l'), h('h2', null, 'Hozir yopiq'), h('p', { class: 'muted' }, 'Bu topshiriq hozir yopiq. Ustozingizdan so‘rang.' + safe), h('a', { class: 'btn', href: '#/s' }, 'Topshiriqlarga qaytish'))); return; }
   const sec = mat.content.sections.find((x) => x.id === s.x);
   if (!sec || (wait && sec.kind !== 'mock')) { if (!sendOnly()) fill(main, h('div', { class: 'card empty' }, h('h3', null, 'Bo‘lim topilmadi'))); return; }
   if (!done) rpc('s_mark', { p_token: tok(), p_map: m.id, p_step: step, p_done: false, p_info: null }).catch(() => {});
   fill(main);
-  const top = document.querySelector('.top'); if (top && (sec.kind === 'lesson' || sec.kind === 'cards' || sec.kind === 'exercise')) top.insertBefore(fontTools(main), top.lastChild);
+  const top = document.querySelector('.top'); if (top && main.isConnected && (sec.kind === 'lesson' || sec.kind === 'cards' || sec.kind === 'exercise')) top.insertBefore(fontTools(main), top.lastChild);
   if (mat.status === 'draft') main.append(h('div', { class: 'proof' }, icon('info'), h('div', null, M.draftSay(sec.kind === 'lesson' ? 'Qonun matni o‘zgarishsiz. Material ustoz tekshiruvida.' : 'Bu savollar ustoz tekshiruvida.'))));
-  renderSection(main, sec, { mode: 'student', map: m, step, mat, who: mat.who, done, finish });
+  renderSection(main, sec, Object.assign(ctx, { mat, who: mat.who }));
 }
 /* an exam that waits, by its material: its step when the student still has one (then the full review comes), else it is sent from here */
 async function viewPaper(a, b) {
   const mt = decodeURIComponent(a), x = decodeURIComponent(b), w = waits(mt, x); if (!w) { location.replace('#/s'); return; }
   const main = M.page({ title: w.p.t || 'Mock imtihon', back: '#/s', cls: 'player' }); M.loading(main); let d = null, err = null; try { d = await M.loadHome(); } catch (e) { if (e.code === 'auth') throw e; err = e; } if (!main.isConnected) return;
-  for (const m of d ? d.maps : []) { const i = m.steps.findIndex((s) => s.k === 'mock' && s.m === mt && s.x === x); if (i >= 0) { location.replace(`#/s/o/${m.id}/${i}`); return; } }
+  const own = d && M.examHome(d.maps, mt, x); if (own) { location.replace(`#/s/o/${own.m.id}/${own.i}`); return; }
   closedExam(main, { mt, x, map: w.p.map || null, step: w.p.step == null ? null : w.p.step, err });
 }
 

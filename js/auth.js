@@ -14,7 +14,7 @@ async function viewStudentLogin(qrId, qrCode) {
     if (!qrId || (me && me.id === qrId)) { location.hash = '#/s'; return; }
     /* a login card was scanned on a phone where someone else is signed in */
     const at = location.hash;
-    if (!(await M.confirm(`Bu telefonda ${me && me.name ? me.name : 'boshqa o‘quvchi'} kirgan. Chiqib, ${qrId} ID bilan kirasizmi?`, 'Ha, almashtirish', false, 'Boshqa ID'))) { if (location.hash === at) location.hash = '#/s'; return; }   // closed because another address was opened: that one goes on
+    if (!(await M.confirm(`Bu telefonda ${me && me.name ? me.name : 'boshqa o‘quvchi'} kirgan. Chiqib, ${qrId} ID bilan kirasizmi?${me && me.id ? M.goes(me.id, true) : ''}`, 'Ha, almashtirish', false, 'Boshqa ID'))) { if (location.hash === at) location.hash = '#/s'; return; }   // closed because another address was opened: that one goes on
     const t = M.sTok(); if (me && me.id) { LS.del('xato:' + me.id); LS.del('mockar:' + me.id); } LS.del('s'); LS.del('me'); M.S.me = null; M.forget(); rpc('logout', { p_token: t }).catch(() => {});
   }
   const info = S.info || {};
@@ -28,16 +28,16 @@ async function viewStudentLogin(qrId, qrCode) {
   main.append(h('div', { class: 'auth' },
     h('div', { class: 'hello' }, M.mark(), h('h1', null, 'Platformaga kirish'), h('p', null, 'Ustoz bergan ID bilan kiring.')),
     tabs.length > 1 ? seg : null, h('div', { style: 'height:14px' }), box,
-    h('p', { class: 'center small muted', style: 'margin-top:26px' }, 'Ustozmisiz? ', h('a', { href: M.teacherDoor() }, 'Ustoz kabineti'))));
+    h('a', { class: 'btn ghost block', id: 'toTeacher', href: M.teacherDoor(), style: 'margin-top:14px' }, 'Men ustozman: kabinetga kirish')));
 
   function stepId(prefill, auto) {
-    const id = h('input', { class: 'inp big', inputmode: 'numeric', autocomplete: 'username', maxlength: '5', placeholder: '12345', id: 'sid', 'aria-label': 'ID', value: prefill || LS.get('lastid') || '' });
+    const id = h('input', { class: 'inp big', inputmode: 'numeric', autocomplete: 'username', placeholder: '12345', id: 'sid', 'aria-label': 'ID', value: prefill || LS.get('lastid') || '' });
     const err = h('div', { class: 'err', role: 'alert' });
     const go = h('button', { class: 'btn block big', type: 'submit', id: 'sidGo' }, 'Davom etish');
     const form = h('form', { class: 'card', onsubmit: async (e) => {
       e.preventDefault(); err.textContent = '';
       const v = id.value.replace(/\D/g, '');
-      if (v.length !== 5) { err.textContent = 'ID 5 ta raqamdan iborat.'; M.vib(40); return; }
+      if (v.length !== 5) { err.textContent = 'ID 5 ta raqamdan iborat.' + (v.length > 5 ? ' Ustoz bo‘lsangiz, pastdagi tugmani bosing.' : ''); M.vib(40); return; }
       M.busy(go, true, '');
       try {
         const c = kod; kod = '';
@@ -50,7 +50,8 @@ async function viewStudentLogin(qrId, qrCode) {
       } catch (e2) { err.textContent = M.msgOf(e2); }
       M.busy(go, false, 'Davom etish');
     } }, h('label', { class: 'field' }, h('span', null, 'ID raqamingiz'), id), err, go);
-    id.addEventListener('input', () => { id.value = id.value.replace(/\D/g, '').slice(0, 5); });
+    /* more than five digits: a teacher with a phone number, most likely. Nothing is cut in silence */
+    id.addEventListener('input', () => { const d = id.value.replace(/\D/g, '').slice(0, 15); if (id.value !== d) id.value = d; err.textContent = d.length > 5 ? 'Bu o‘quvchi ID raqami uchun. Ustoz bo‘lsangiz, pastdagi tugmani bosing.' : ''; });
     fill(box, form);
     if (auto && id.value.length === 5) setTimeout(() => (form.requestSubmit ? form.requestSubmit() : go.click()), 40); else setTimeout(() => id.focus(), 60);
   }
@@ -171,7 +172,7 @@ async function viewTeacherLogin() {
   const tel = info.v >= 8 && /\?tel\b/.test(location.hash);      // the phone number first: the owner's field, and his name, only behind a small link (ten wrong tries there would lock him out)
   const form = h('form', { class: 'card', onsubmit: async (e) => {
       e.preventDefault(); err.textContent = ''; M.busy(go, true, '');
-      try { const r = await rpc('teacher_signin', { p_password: pw.inp.value }); if (r.ok) return done(r); err.textContent = r.err === 'bad_login' ? 'Parol noto‘g‘ri.' + (M.many() ? ' Sizga kabinet havolasi yuborilgan bo‘lsa, o‘sha havoladan kiring.' : '') + (info.v >= 8 ? ' O‘zingiz ro‘yxatdan o‘tgan bo‘lsangiz, «Telefon raqami bilan kirish»ni tanlang.' : '') : M.msgOf(r.err); M.snd('no'); }
+      try { const r = await rpc('teacher_signin', { p_password: pw.inp.value }); if (r.ok) return done(r); err.textContent = r.err === 'bad_login' ? 'Parol noto‘g‘ri.' + (M.many() ? ' Sizga kabinet havolasi yuborilgan bo‘lsa, o‘sha havoladan kiring.' : '') + (M.telDoor() ? ' O‘zingiz ro‘yxatdan o‘tgan bo‘lsangiz, «Telefon raqami bilan kirish»ni tanlang.' : '') : M.msgOf(r.err); M.snd('no'); }
       catch (e2) { err.textContent = M.msgOf(e2); }
       M.busy(go, false, 'Kirish');
     } }, h('label', { class: 'field' }, h('span', null, 'Parol'), pw.el), err, go,
@@ -185,7 +186,13 @@ async function viewTeacherLogin() {
   setTimeout(() => pw.inp.focus(), 60);
 }
 
-M.logoutStudent = async () => { const t = M.sTok(), id = (M.S.me && M.S.me.id) || (LS.json('me', null) || {}).id; if (id) { LS.del('xato:' + id); LS.del('mockar:' + id); } LS.del('s'); LS.del('me'); M.S.me = null; M.forget(); try { await rpc('logout', { p_token: t }); } catch (e) {} location.hash = '#/'; };
+/* what leaves the phone with a student: said before, at sign-out and (`other`: whose it is) when a second login card is scanned */
+M.goes = (id, other) => {
+  const n = LS.json('xato:' + id, []).length, rev = LS.keys(`korib:${id}:`).length, list = `Xatolarim ro‘yxati (${n} ta savol)`; if (!n && !rev) return '';
+  const what = !rev ? list : n ? `${list} va mock javoblari tahlili` : `${other ? 'mock' : 'Mock'} javoblari tahlili`;
+  return other ? ` ${id} ID egasining ${what} bu telefondan o‘chadi, natijalari (ballar) saqlanib qoladi.` : ` ${what} bu telefondan o‘chadi, natijalaringiz ${rev ? '(ballar)' : 'esa'} saqlanib qoladi.`;
+};
+M.logoutStudent = async () => { const t = M.sTok(), id = (M.S.me && M.S.me.id) || (LS.json('me', null) || {}).id; if (id) { LS.del('xato:' + id); LS.del('mockar:' + id); } LS.keys('korib:').forEach((k) => LS.del(k)); LS.del('s'); LS.del('me'); M.S.me = null; M.forget(); try { await rpc('logout', { p_token: t }); } catch (e) {} location.hash = '#/'; };
 M.logoutTeacher = async () => { const t = M.tTok(); LS.del('t'); M.S.tme = null; M.forget(); try { await rpc('logout', { p_token: t }); } catch (e) {} location.hash = '#/'; };
 M.on(/^kirish$/, viewStudentLogin);
 M.on(/^kirish\/([1-9]\d{4})$/, viewStudentLogin);   // from the QR code on a login card

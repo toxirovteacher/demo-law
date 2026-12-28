@@ -19,7 +19,7 @@ const seller = (tg, t = 'Telegramda yozish') => (tg ? Object.assign({ t, href: M
 const errBox = () => h('div', { class: 'err', role: 'alert' }), num = (t) => +String(t).replace(/\D/g, '');
 
 /* ------------------------------------------------------------ the state of a class, and the slim line on every teacher page */
-const KEYS = ['state', 'until', 'max', 'plan', 'plan_title', 'held', 'since', 'next', 'days', 'used'], waiting = (p) => p.state === 'trial' && !p.next && !p.held && new Date(p.until) - Date.now() > 14 * DAY;      // waiting: the trial has not begun
+const KEYS = ['state', 'until', 'max', 'plan', 'plan_title', 'held', 'since', 'next', 'days', 'used'], early = (p) => p.state === 'trial' && !p.held && new Date(p.until) - Date.now() > 14 * DAY, waiting = (p) => early(p) && !p.next;      // early: the trial has not begun, so every day after it is only the latest possible one; waiting: and nothing is paid yet
 M.paying = () => { const p = !M.demo && S.tme && !S.tme.owner && S.tme.plan; return p && p.state !== 'free' ? p : null; };
 const readOnly = () => (M.paying() || {}).state === 'read_only'; M.readOnly = readOnly;
 const full = (p) => (p.next ? Math.ceil((new Date(p.next.ends) - Date.now()) / DAY) : p.days);      // days that are paid, the next period too
@@ -65,11 +65,14 @@ M.shutCard = () => (readOnly() ? h('section', { class: 'card', id: 'roCard' }, h
 /* ------------------------------------------------------------ #/t/obuna */
 /* the days as the bubbles of an answer sheet: filled = still there */
 const bubbles = (left, of) => (left >= 0 && left <= of && of <= 31 ? h('div', { class: 'bubs', 'aria-hidden': 'true' }, Array.from({ length: of }, (_, i) => h('i', { class: i < left ? 'on' : '' }))) : null);
+const span = (n) => Math.round((new Date(n.ends) - new Date(n.starts)) / DAY);
 function headOf(p) {
   if (p.state === 'free') return ['Kabinetingiz bepul', 'Muddati ham, to‘lovi ham yo‘q.'];
   if (p.held) return ['Muddat tugagan, kabinet ishlayapti', 'Hozir to‘lov qabul qilinmaydi, shuning uchun hech narsa yopilmaydi: o‘quvchilar ham, topshiriqlar ham oldingidek ishlaydi.'];
+  const begins = early(p) ? `birinchi o‘quvchingiz parol qo‘ygan kuni boshlanadi, kechi bilan ${day(plus(p.until, -14))}.` : '';
+  if (begins && p.next) return ['Obuna to‘langan', `Sinov ${begins} To‘langan ${span(p.next)} kun sinov tugagach boshlanadi.`];
   if (p.state === 'trial' && p.next) return ['Obuna to‘langan', `Sinov ${day(p.until)} gacha davom etadi, keyin to‘langan davr boshlanadi: ${day(p.next.ends)} gacha.`];
-  if (waiting(p)) return ['14 kun bepul sinov', `Sinov birinchi o‘quvchingiz parol qo‘ygan kuni boshlanadi, kechi bilan ${day(plus(p.until, -14))}.`];
+  if (begins) return ['14 kun bepul sinov', `Sinov ${begins}`];
   if (p.state === 'trial') return [p.days <= 1 ? 'Bepul sinov: oxirgi kun' : `Bepul sinov: ${p.days} kun qoldi`, `${day(p.until)}, ${M.fmtTime(p.until)} gacha. Avtomatik pul yechilmaydi.`];
   if (p.state === 'active') return [p.days <= 1 ? 'Obuna: oxirgi kun' : `Obuna: ${p.days} kun qoldi`, p.next ? `${day(p.until)} gacha. Keyingi davr ham to‘langan: ${day(p.next.ends)} gacha.` : `${day(p.until)}, ${M.fmtTime(p.until)} gacha. Avtomatik pul yechilmaydi.`];
   if (p.state === 'grace') return [`Obuna tugadi, yana ${p.days} kun ishlaydi`, `${day(p.until)} gacha hammasi ochiq, faqat yangi o‘quvchi qo‘shilmaydi.${p.pay === null ? '' : ' Keyin kabinet faqat o‘qish uchun ochiq qoladi.'}`];
@@ -89,6 +92,7 @@ function orderCard(d, act) {
   const wayUrl = (u, id, t, cls) => [h('a', Object.assign({ class: 'btn block ' + (cls || ''), id, href: u }, ext), t), h('p', { class: 'small muted center', style: 'margin:6px 0 0' }, 'Ochiladigan manzil: ', h('b', null, host(u))), qr(u, 'Telefondan to‘lash uchun kamerani tuting')];
   const write = (cls, t, end) => (w && w.tg ? h('a', Object.assign({ class: 'btn block ' + cls, href: `${w.href}?text=${encodeURIComponent(`Buyurtma ${no}, ${som(o.amount).replace(/\u00a0/g, ' ')}. ${end}`)}` }, ext), icon('send', 's'), t) : w ? sellerLink(w, 'btn block ' + cls) : null), receipt = (cls) => write(cls, 'Chekni yuborish', 'Chek:');
   return h('section', { class: 'card', id: 'order' }, h('div', { class: 'osum' }, h('span', null, `${o.title}, ${o.days} kun`), h('b', { class: 'num' }, som(o.amount))), o.credit ? h('p', { class: 'small muted' }, `${som(o.price)} − ${som(o.credit)}: qolgan kunlaringiz hisobga olindi.${d.state === 'active' ? ` Yangi ${o.days} kun to‘lov tasdiqlangan kuni boshlanadi.` : ''}`) : null,
+    d.state === 'trial' && !d.held ? h('p', { class: 'small muted', id: 'afterTrial' }, early(d) ? `To‘langan ${o.days} kun sinov tugagach boshlanadi, kechi bilan ${day(d.until)}. Bepul kunlar yo‘qolmaydi.` : `To‘langan ${o.days} kun sinov tugagach, ${day(d.next ? d.next.starts : d.until)} dan boshlanadi. Bepul kunlar yo‘qolmaydi.`) : null,
     d.state === 'trial' && !d.next && !said ? h('p', { class: 'small muted' }, `To‘lovdan keyin sinfda ko‘pi bilan ${o.max + 2} o‘quvchi bo‘ladi (hozir sinovda ${d.max}).`) : null,
     pay && pay.away ? h('div', { class: 'proof' }, icon('calendar'), h('div', null, `Sotuvchi ${day(pay.away)} gacha to‘lovlarni ko‘ra olmaydi. To‘lov undan keyin tasdiqlanadi.`)) : null,
     !pay && !said ? [h('p', { class: 'muted' }, 'Hozir to‘lov qabul qilinmaydi. Oldin to‘lab bo‘lgan bo‘lsangiz, bildiring.'), h('button', { class: 'btn soft block', type: 'button', id: 'iPaid', onclick: (e) => act.said(true, e.currentTarget) }, icon('check', 's'), 'To‘ladim')]
@@ -104,12 +108,12 @@ function orderCard(d, act) {
 }
 function planRows(d, act) {
   const best = d.plans.filter((p) => p.fits && !p.own).sort((a, b) => a.max - b.max)[0], w = seller(d.offer_tg), cur = d.state === 'active' ? d.plan : d.next && d.next.plan;
-  const later = (p) => (d.next ? 'Bu davr va keyingisi to‘langan.' : d.until ? `Keyingi to‘lov ${day(plus(d.until, -7))} dan ochiladi.` : 'Hozir olib bo‘lmaydi.');
+  const later = (p) => (d.state === 'trial' && d.next ? (cur === p.id ? (early(d) ? `To‘langan ${span(d.next)} kun sinov tugagach boshlanadi, kechi bilan ${day(d.next.starts)}.` : `To‘langan: ${day(d.next.starts)} dan ${day(d.next.ends)} gacha.`) : `Keyingi to‘lov ${early(d) ? 'kechi bilan ' : ''}${day(plus(d.next.ends, -7))} dan ochiladi.`) : d.next ? 'Bu davr va keyingisi to‘langan.' : d.until ? `Keyingi to‘lov ${day(plus(d.until, -7))} dan ochiladi.` : 'Hozir olib bo‘lmaydi.');
   return d.plans.map((p) => { const ordered = d.order && d.order.plan === p.id && d.order.max === p.max, fit = p === best && !p.why && !ordered && cur !== p.id, no = !p.fits ? `Sizda ${d.used} nafar faol o‘quvchi bor, bu tarifga sig‘maydi.` : p.why === 'too_early' ? later(p) : p.why === 'ask_owner' ? M.MSG.ask_owner : p.why ? 'Hozir olib bo‘lmaydi.' : null;
     return h('div', { class: 'plan' + (fit ? ' fit' : '') + (no ? ' off' : ''), 'data-plan': p.id }, h('div', { class: 'grow' }, h('b', null, p.title), h('div', { class: 'pr num' }, p.credit && !no ? [h('s', null, som(p.price)), ' ', som(p.amount)] : som(p.price), h('small', null, ` / ${p.days} kun`)),
         no ? h('small', { class: 'wy' }, no) : p.credit ? h('small', { class: 'wy' }, `Qolgan kunlaringiz hisobga olindi: ${som(p.credit)}.`) : null),
       h('div', { class: 'pact' }, p.own ? h('span', { class: 'badge go' }, 'Siz uchun') : cur === p.id ? h('span', { class: 'badge done' }, 'Hozirgi') : fit ? h('span', { class: 'badge new' }, 'Sizga mos') : null,
-        no && p.fits && p.why === 'ask_owner' && w ? sellerLink(w, 'btn ghost') : no ? null : h('button', { class: 'btn' + (fit || p.own ? '' : ' ghost'), type: 'button', disabled: !d.pay || ordered, onclick: (e) => act.order(p.id, e.currentTarget) }, ordered ? 'Tanlangan' : 'Tanlash'))); });
+        no && p.fits && p.why === 'ask_owner' && w ? sellerLink(w, 'btn ghost') : no ? null : h('button', { class: 'btn' + (fit || p.own ? '' : ' ghost'), type: 'button', disabled: !d.pay || ordered, onclick: (e) => act.order(p.id, e.currentTarget) }, ordered ? 'Tanlangan' : cur === p.id ? `Yana ${p.days} kunga uzaytirish` : 'Tanlash'))); });
 }
 const PST = { to_refund: ['warn', 'qaytariladi'], refunded: ['', 'qaytarilgan'] };
 async function viewPlan() {
@@ -184,7 +188,7 @@ async function viewJoin(kind) {
       M.busy(go, true, ''); on = null;
       try {
         const r = await rpc('signup_finish', { p_key: x.key, p_code: c, p_name: x.name || null, p_password: pw.inp.value, p_offer: isNew ? true : null });
-        if (r.ok) { LS.del('signup'); M.teacherIn(r, true); if (!isNew) M.toast('Yangi parol saqlandi. Boshqa qurilmalardagi kirishlar yopildi.', 'ok'); return; }
+        if (r.ok) { LS.del('signup'); telIn(r); if (!isNew) M.toast('Yangi parol saqlandi. Boshqa qurilmalardagi kirishlar yopildi.', 'ok'); return; }
         if (r.err === 'code_old') { if (lost) { LS.del('signup'); return taken(false); } return old(x); } if (r.err === 'phone_taken') { LS.del('signup'); return taken(true); } if (r.err === 'closed') return shut(); if (r.err === 'bad_name') return first(J.bad_name);
         no(jSay(r.err), r.err === 'bad_code' ? code : null);
       } catch (er) { lost = lost || !!er.net; no(jSay(er)); }
@@ -201,18 +205,21 @@ async function viewJoin(kind) {
   if (begun(kind)) { toBot(); await ask(); } else first();
   if (main.isConnected) every(3000, ask);
 }
-/* under the password form of #/ustoz: teachers who signed up themselves come with their phone number */
+/* under the password form of #/ustoz: teachers who signed up themselves come with their phone number. While the sale is closed nobody else has one, so it shows only on a device where somebody came in that way before ('bytel').
+   The addresses #/ustoz?tel and #/tiklash work all the same: whoever signed up by phone is not locked out when the sale is closed again */
+M.telDoor = () => eight() && !!(M.sale() || LS.get('bytel') || /\?tel\b/.test(location.hash));
+const telIn = (r) => { LS.set('bytel', r.no); M.teacherIn(r, true); };      // the number of the class, not of the phone
 M.phoneIn = () => {
-  if (!eight()) return null; const box = h('div', { id: 'phBox', style: 'margin-top:14px' });
+  if (!M.telDoor()) return null; const box = h('div', { id: 'phBox', style: 'margin-top:14px' });
   const open = () => { const nm = h('input', { class: 'inp', id: 'phNum', type: 'tel', inputmode: 'tel', autocomplete: 'username', placeholder: '+998 90 123 45 67' }), pw = M.pwField({ id: 'phPw', autocomplete: 'current-password', placeholder: 'Parol' }), err = errBox(), go = h('button', { class: 'btn block big', type: 'submit', id: 'phGo' }, 'Kirish');
     fill(box, h('form', { class: 'card', onsubmit: async (e) => { e.preventDefault(); err.textContent = ''; const p = tel9(nm.value); if (!p) { err.textContent = M.MSG.phone_format; nm.focus(); return; } M.busy(go, true, '');
-      try { const r = await rpc('teacher_signin_phone', { p_phone: p, p_password: pw.inp.value }); if (r.ok) return M.teacherIn(r, true); err.textContent = r.err === 'bad_login' ? 'Telefon raqami yoki parol noto‘g‘ri.' : M.msgOf(r.err); M.snd('no'); } catch (x) { err.textContent = M.msgOf(x); } M.busy(go, false, 'Kirish'); } },
+      try { const r = await rpc('teacher_signin_phone', { p_phone: p, p_password: pw.inp.value }); if (r.ok) return telIn(r); err.textContent = r.err === 'bad_login' ? 'Telefon raqami yoki parol noto‘g‘ri.' : M.msgOf(r.err); M.snd('no'); } catch (x) { err.textContent = M.msgOf(x); } M.busy(go, false, 'Kirish'); } },
       h('h2', null, 'Telefon raqami bilan'), h('label', { class: 'field' }, h('span', null, 'Telefon raqami'), nm), h('label', { class: 'field' }, h('span', null, 'Parol'), pw.el), err, go, h('p', { class: 'center', style: 'margin:14px 0 0' }, h('a', { href: '#/tiklash' }, 'Parolni unutdim'))), start()); return nm; };
   const start = () => (M.sale() ? h('p', { class: 'center', style: 'margin:14px 0 0' }, 'Kabinetingiz yo‘qmi? ', h('a', { href: '#/boshlash' }, 'Bepul boshlash')) : null);
   if (/\?tel\b/.test(location.hash)) setTimeout(() => { const n = open(); setTimeout(() => n.focus(), 90); }, 0);
   fill(box, h('button', { class: 'btn ghost block', type: 'button', id: 'phOpen', onclick: () => open().focus() }, icon('phone', 's'), 'Telefon raqami bilan kirish'), start()); return box;
 };
-M.resetLink = () => (eight() ? h('p', { class: 'small', style: 'margin:8px 0 0' }, 'Telefon raqami bilan ochilgan kabinet: ', h('a', { href: '#/tiklash' }, 'parolni o‘zingiz tiklang')) : null);
+M.resetLink = () => (M.telDoor() ? h('span', null, 'Telefon raqami bilan ro‘yxatdan o‘tgan bo‘lsangiz, uni ', h('a', { href: '#/tiklash' }, 'o‘zingiz tiklang'), '.') : null);
 /* prices on #/ustozlar, only while the door is open */
 M.priceBand = () => { const s = M.sale(); if (!s) return null; return h('section', { class: 'lp-sec', id: 'narx' }, h('h2', null, 'Narxlar'), h('div', { class: 'prices' }, s.plans.map((p) => h('div', null, h('span', null, p.title), h('b', { class: 'num' }, som(p.price))))), h('p', { class: 'more' }, `${s.plans[0].days} kun uchun. Avval 14 kun bepul, karta kerak emas. `, h('a', { href: '#/oferta' }, 'Oferta'))); };
 
@@ -320,13 +327,13 @@ async function viewSaleOne(id) {
       if (!num(sum.value)) return 'Kelgan summani yozing.'; if (!date.value) return 'To‘lov sanasini yozing.';
       const r = await call('o_paid', { p_password: pi.value, p_order: o.id, p_amount: num(sum.value), p_date: date.value, p_receipt: no.value.trim() });
       if (!r.ok) return r.err === 'bad_amount' ? `Buyurtma summasi ${som(r.amount)}. Boshqa summa kelgan bo‘lsa, yozmang: ustoz bilan gaplashing.` : r.err === 'bad_date' ? 'To‘lov sanasi bugun yoki oxirgi 60 kun ichida bo‘lsin.' : ownErr(r);
-      if (r.state === 'to_refund') M.toast(`Pulni qaytarish kerak: ${backWhy(r.why)}.`, 'bad'); else M.toast(`To‘landi: ${day(r.ends)} gacha`, 'ok'); setTimeout(shown, 0); }); };
+      if (r.state === 'to_refund') M.toast(`Pulni qaytarish kerak: ${backWhy(r.why)}.`, 'bad'); else M.toast(`To‘landi: ${early(t) ? 'kechi bilan ' : ''}${day(r.ends)} gacha`, 'ok'); setTimeout(shown, 0); }); };
   const undo = (l) => { const why = h('input', { class: 'inp', id: 'uWhy', maxlength: '200', placeholder: 'Masalan: boshqa ustozniki edi' }), [pi, pw] = ownPw('uPw'); ask('To‘lovni bekor qilish', 'Ha, bekor qilish', 'uGo', [h('p', { style: 'margin-top:0' }, `${som(l.amount)}, chek ${l.ext}. Xato yozilgan to‘lov uchun: u ochgan davr yopiladi. Pul haqiqatan qaytarilsa, «Pulni qaytardim» ni tanlang.`), h('label', { class: 'field' }, h('span', null, 'Sabab'), why), pw],
     async () => { if (why.value.trim().length < 3) return M.MSG.bad_reason; const r = await call('o_unpaid', { p_password: pi.value, p_payment: l.id, p_reason: why.value.trim() }); if (!r.ok) return ownErr(r); M.toast('Bekor qilindi', 'ok'); setTimeout(shown, 0); }, true); };
   const offer = () => { const f = t.offer || {}, mx = h('input', { class: 'inp num', id: 'ofMax', inputmode: 'numeric', value: f.max || '' }), sum = h('input', { class: 'inp num', id: 'ofSum', inputmode: 'numeric', value: f.price || '' }), dd = h('input', { class: 'inp num', id: 'ofDays', inputmode: 'numeric', value: f.days || 30 }); ask('Shaxsiy taklif', 'Saqlash', 'ofGo', [h('p', { class: 'muted', style: 'margin-top:0' }, 'Faqat shu ustoz ko‘radi. Yangisi eskisining o‘rniga o‘tadi.'), h('label', { class: 'field' }, h('span', null, 'O‘quvchilar soni'), mx), h('label', { class: 'field' }, h('span', null, 'Narx, so‘m'), sum), h('label', { class: 'field' }, h('span', null, 'Necha kunga'), dd)],
     async () => { const m = num(mx.value), p = num(sum.value), n = num(dd.value); if (!(m >= 1 && m <= 2000)) return 'O‘quvchilar soni 1–2000 bo‘lsin.'; if (!(p >= 1000 && p <= 1e8)) return 'Narx kamida 1 000 so‘m bo‘lsin.'; if (!(n >= 1 && n <= 366)) return 'Muddat 1–366 kun bo‘lsin.'; await call('o_offer', { p_teacher: t.id, p_max: m, p_price: p, p_days: n }); M.toast('Taklif saqlandi', 'ok'); setTimeout(shown, 0); }); };
   const fs = h('input', { type: 'checkbox', id: 'sFree', checked: free, onchange: async () => { const on = fs.checked; fs.checked = free; if (!(await M.confirm(on ? `${t.name}: muddat ham, to‘lov ham bo‘lmaydi.` : `${t.name}: bepulligi tugaydi. Oldin sinovi bo‘lmagan bo‘lsa, 14 kun bepul sinov boshlanadi. Sinovi o‘tib ketgan va to‘lovi bo‘lmasa, kabinet shu zahoti faqat o‘qish holatiga o‘tadi: o‘quvchilar boshlagan ishini 7 kun ichida tugatadi.`, on ? 'Bepul qilish' : 'Tugatish', !on, 'Bepul, muddatsiz'))) return; try { await call('o_free', { p_teacher: t.id, p_on: on }); M.toast('Saqlandi', 'ok'); } catch (e) { M.toast(M.msgOf(e), 'bad'); } shown(); } });
-  fill(main, h('section', { class: 'card' }, h('div', { class: 'row between' }, h('h2', { style: 'margin:0' }, t.name), chipEl(t)), h('p', { class: 'muted', style: 'margin:8px 0 0' }, headOf(t)[0] === 'Kabinetingiz bepul' ? 'Bepul, muddatsiz.' : t.next ? `To‘langan: ${day(t.next.ends)} gacha.` : t.until ? `${day(t.until)} gacha.` : t.since ? `${day(t.since)} dan beri faqat o‘qish.` : ''), h('p', { class: 'small muted', style: 'margin:6px 0 0' }, `${t.max ? `${t.used} / ${t.max}` : t.used} faol o‘quvchi. ${t.source === 'self' ? 'O‘zi ro‘yxatdan o‘tgan' : 'Havolangiz bilan kirgan'}: ${day(t.created)}.`),
+  fill(main, h('section', { class: 'card' }, h('div', { class: 'row between' }, h('h2', { style: 'margin:0' }, t.name), chipEl(t)), h('p', { class: 'muted', style: 'margin:8px 0 0' }, headOf(t)[0] === 'Kabinetingiz bepul' ? 'Bepul, muddatsiz.' : t.next ? `To‘langan: ${early(t) ? 'kechi bilan ' : ''}${day(t.next.ends)} gacha.` : early(t) ? `Sinov birinchi o‘quvchi parol qo‘ygan kuni boshlanadi, kechi bilan ${day(plus(t.until, -14))}.` : t.until ? `${day(t.until)} gacha.` : t.since ? `${day(t.since)} dan beri faqat o‘qish.` : ''), h('p', { class: 'small muted', style: 'margin:6px 0 0' }, `${t.max ? `${t.used} / ${t.max}` : t.used} faol o‘quvchi. ${t.source === 'self' ? 'O‘zi ro‘yxatdan o‘tgan' : 'Havolangiz bilan kirgan'}: ${day(t.created)}.`),
       ph || t.tg ? h('div', { class: 'row', style: 'margin-top:12px' }, ph ? h('a', { class: 'btn ghost', href: 'tel:+998' + ph }, icon('phone', 's'), telShow(ph)) : null, t.tg ? h('a', Object.assign({ class: 'btn ghost', href: M.tgUrl(t.tg) }, ext), icon('send', 's'), '@' + t.tg) : null) : null),
     /* the money may come for any of them, also for one that was cancelled or is over */
     o || more.length ? h('section', { class: 'card', id: 'sOrders' }, o ? [h('div', { class: 'osum' }, h('span', null, `${o.title}, ${o.days} kun`), h('b', { class: 'num' }, som(o.amount))), h('p', { class: 'small muted' }, `Buyurtma ${short(o.id)}. ${o.status === 'reserved' ? 'Click hozir pulni o‘tkazmoqda.' : `${o.said ? `Ustoz ${day(o.said)} kuni «To‘ladim» dedi. ` : ''}${o.said && o.credit ? 'Narx chekdagi sana bo‘yicha tekshiriladi.' : `${day(o.until)} gacha turadi.`}`}`), h('button', { class: 'btn block', type: 'button', id: 'sPaid', 'data-pay': o.id, onclick: () => paid(o) }, icon('check', 's'), 'To‘landi')] : null,

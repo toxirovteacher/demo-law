@@ -73,7 +73,7 @@ function row(l, ids) {
     h('a', book ? { href: '#/qonun/' + key } : out, h('b', null, title), h('small', null, [num, ed && !isNew ? `${longDay(ed)} tahriri` : null].filter(Boolean).join(' · ')), book ? null : h('i', null, 'lex.uz')),
     book ? h('a', Object.assign({ class: 'lx', 'aria-label': title + ', lex.uz' }, out), 'lex.uz') : null,
     isNew ? h('p', null, `Yangi qonun: ${longDay(ch.slice(4))}dan amalda. Barcha moddalar yangi.`) : ch ? h('p', null, `1-avgustdan keyin o‘zgardi: ${arts(ch)}`) : null,
-    soon.map(([d, a]) => h('p', { class: 'soon' }, `${longDay(d)}dan o‘zgaradi: ${arts(a)}`)));
+    soon.map(([d, a]) => h('p', { class: 'soon' }, `${longDay(d)}dan ${dayNo(d) <= today() ? 'o‘zgardi' : 'o‘zgaradi'}: ${arts(a)}`)));
 }
 async function viewLaws() {
   const inApp = !!M.sTok(), main = M.page({ title: 'Imtihon uchun qonunlar', back: inApp ? '#/s' : '#/qollanma', tabs: inApp ? 'student' : undefined, cls: 'lawpage' });

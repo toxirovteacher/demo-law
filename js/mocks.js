@@ -89,7 +89,7 @@ async function viewMocks() {
   M.loading(main);
   const [d, p] = await Promise.all([M.loadHome(), rpc('s_profile', { p_token: M.sTok() }).catch((e) => { if (e.code === 'auth') throw e; return null; }), M.mockFeed()]);
   const st = M.mockStats(d, p), nx = nextMock(st), res = st.filter((x) => x.best != null);
-  if (!st.length) { fill(main, h('div', { class: 'card empty' }, icon('clock'), h('h3', null, 'Hali mock imtihon yo‘q'), h('p', null, 'Ustoz mock imtihonni e’lon qilganda shu yerda paydo bo‘ladi.'))); return; }
+  if (!st.length) { fill(main, h('div', { class: 'card empty' }, icon('clock'), h('h3', null, 'Hali mock imtihon yo‘q'), h('p', null, 'Ustoz mock imtihonni berganda shu yerda paydo bo‘ladi.'))); return; }
   const recent = res.slice().sort((a, b) => a.at - b.at).slice(-10), avg = res.length ? Math.round(res.slice().sort((a, b) => b.at - a.at).slice(0, 5).reduce((s, x) => s + x.last / x.total, 0) / Math.min(5, res.length) * 45) : null;
   const tries = st.filter((x) => x.first != null).sort((a, b) => b.fa - a.fa).slice(0, 3).map((x) => x.first), lo = Math.min(...tries), hi = Math.max(...tries);
   fill(main,
