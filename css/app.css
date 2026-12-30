@@ -128,9 +128,10 @@ main.narrow { max-width: 560px; } main.wide { max-width: 1180px; }
 @media (min-width: 900px) { .tnav { justify-content: center; } }
 /* the sample class: a line above every page */
 .demobar { display: flex; align-items: center; justify-content: center; gap: 4px 14px; flex-wrap: wrap; padding: 6px 14px; background: var(--gold-t); color: var(--ink); font-size: 14.5px; line-height: 1.35; } .demobar p { margin: 0; flex: 0 1 auto; min-width: 0; } .demobar a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
-.fade { animation: fade .32s ease both; } @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.fade { animation: fade .2s ease both; } @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 /* toast, modal, sheet */
+.newpill { position: fixed; z-index: 28; left: 50%; bottom: calc(var(--tabs) + 14px + var(--safe-b)); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; min-height: 44px; max-width: 92vw; padding: 8px 18px; border: 0; border-radius: 999px; background: var(--forest); color: #fff; font: inherit; font-size: 14px; font-weight: 650; white-space: nowrap; cursor: pointer; box-shadow: var(--shadow2); animation: fadein .2s ease both; }
 .toast { position: fixed; z-index: 90; left: 50%; bottom: calc(var(--tabs) + 18px + var(--safe-b)); transform: translateX(-50%); max-width: min(92vw, 520px); padding: 13px 18px; border-radius: 14px;
   background: var(--forest); color: #fff; font-weight: 600; box-shadow: var(--shadow2); animation: toast .25s ease both; text-align: center; }
 .toast.ok { background: var(--ok); } .toast.bad { background: var(--red); }
