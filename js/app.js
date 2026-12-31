@@ -1,4 +1,4 @@
-window.M = { build: '1f7608cecd' };
+window.M = { build: 'e8a5059bdf' };
 /* DEMO-LAW · core: DOM helpers, icons, API, storage, queue, theme, sounds, router, page frame.
    Plain JS, no build step. Everything lives on window.M so the page scripts can share it. */
 (function () {
@@ -510,7 +510,7 @@ const PAGES = [
 M.stepGuess = (map, i) => { const d = M.S.home || M.keptHome(), m = d && d.maps.find((x) => x.id === map), s = m && m.steps[i]; return s && i <= M.nextStep(m) ? s.m : null; };
 
 /* the part for teachers (js/ustoz.js: cabinet, owner, plans, papers, library, scanner, sample class) comes when such a page is opened; for somebody signed in as a teacher ahead of time */
-const PART = /^(t|namuna|ustoz)(\/|$)|^(boshlash|tiklash|oferta|kelishuv|maxfiylik)$/;
+const PART = /^(t|namuna|ustoz)(\/|$)|^(boshlash|tiklash|oferta|kelishuv|maxfiylik|narxlar)$/;
 let part = null, stale = false; M.partIn = false;
 M.need = () => {
   if (M.partIn) return Promise.resolve();
@@ -1180,7 +1180,7 @@ async function viewFront() {
 /* ------------------------------------------------------------ #/ustozlar : what a teacher gets, and how to ask for it */
 async function viewForTeachers() {
   const info = S.info || {}, mats = info.materials || [], contacts = info.phone || info.tg || info.addr, name = nice(info.teacher);
-  const lp = blank('lp-t', `${brand()} — ustozlar uchun`, [['#qogoz', 'Qog‘oz test'], ['#kabinet', 'Kabinet'], ['#materiallar', 'Materiallar'], M.sale() ? ['#narx', 'Narxlar'] : null, contacts ? ['#aloqa', 'Bog‘lanish'] : null, ['#/oquvchilar', 'O‘quvchilar uchun']], 't');
+  const lp = blank('lp-t', `${brand()} — ustozlar uchun`, [['#qogoz', 'Qog‘oz test'], ['#kabinet', 'Kabinet'], ['#materiallar', 'Materiallar'], M.sale() ? ['#/narxlar', 'Narxlar'] : null, contacts ? ['#aloqa', 'Bog‘lanish'] : null, ['#/oquvchilar', 'O‘quvchilar uchun']], 't');
   const [cab, mine] = entry('t'), write = M.askCabinet(), inside = cab === '#/t', sale = M.canJoin();   // sale: teachers may sign up alone (plan.js). Until then first the sample class (demo.js), open to everybody; then how to ask for an own one
   lp.append(h('div', { class: 'lp-band' }, h('section', { class: 'lp-sec lp-hero' },
     h('div', null, h('h1', null, 'Guruhingizni huquqshunoslik imtihoniga tayyorlang'),
@@ -1330,6 +1330,7 @@ async function viewGuide() {
   lp.append(h('footer', { class: 'lp-foot' }, h('span', null, `© ${new Date().getFullYear()} ${brand()} · Huquqshunoslik`), h('a', { href: '#/' }, 'Bosh sahifa')));
 }
 
+M.front = { blank, foot };
 M.on(/^$/, viewFront); M.on(/^ustozlar$/, viewForTeachers); M.on(/^oquvchilar$/, viewForStudents);
 M.on(/^qollanma$/, viewGuide);
 const prevStop = M.stopAll;

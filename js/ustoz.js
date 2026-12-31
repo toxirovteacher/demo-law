@@ -1,4 +1,4 @@
-if (window.M && M.build === '1f7608cecd') {
+if (window.M && M.build === 'e8a5059bdf') {
 /* DEMO-LAW · QR code generator (byte mode, versions 1–40, error correction L/M/Q/H, best mask).
    Written for the printed login cards; follows ISO/IEC 18004. M.qr(text) → { size, dark(x, y) }, M.qrPath(qr, x, y, cell) → SVG path data. */
 (function () {
@@ -1214,7 +1214,7 @@ M.phoneIn = () => {
 };
 M.resetLink = () => (M.telDoor() && !(S.info && S.info.tel === false) ? h('span', null, 'Telefon raqami bilan ro‘yxatdan o‘tgan bo‘lsangiz, uni ', h('a', { href: '#/tiklash' }, 'o‘zingiz tiklang'), '.') : null);
 /* prices on #/ustozlar, only while the door is open */
-M.priceBand = () => { const s = M.sale(); if (!s) return null; return h('section', { class: 'lp-sec', id: 'narx' }, h('h2', null, 'Narxlar'), h('div', { class: 'prices' }, s.plans.filter((p) => months(p) === 1).map((p) => { const more = s.plans.filter((x) => x.max === p.max && months(x) > 1).sort((a, b) => a.days - b.days); return h('div', null, h('span', null, p.title), h('b', { class: 'num' }, som(p.price)), more.length ? h('small', { class: 'num' }, more.map((x) => h('span', null, `${months(x)} oy: ${som(x.price)}`))) : null); })), h('p', { class: 'more' }, `${s.plans.reduce((a, p) => Math.min(a, p.days), 366)} kun uchun. Avval 14 kun bepul, karta kerak emas. `, h('a', { href: '#/oferta' }, 'Oferta'))); };
+M.priceBand = () => { const s = M.sale(); if (!s) return null; return h('section', { class: 'lp-sec', id: 'narx' }, h('h2', null, 'Narxlar'), h('div', { class: 'prices' }, s.plans.filter((p) => months(p) === 1).map((p) => { const more = s.plans.filter((x) => x.max === p.max && months(x) > 1).sort((a, b) => a.days - b.days); return h('div', null, h('span', null, p.title), h('b', { class: 'num' }, som(p.price)), more.length ? h('small', { class: 'num' }, more.map((x) => h('span', null, `${months(x)} oy: ${som(x.price)}`))) : null); })), h('p', { class: 'more' }, `${s.plans.reduce((a, p) => Math.min(a, p.days), 366)} kun uchun. Avval 14 kun bepul, karta kerak emas. `, h('a', { href: '#/narxlar' }, 'Tariflarni solishtirish'))); };
 
 /* ------------------------------------------------------------ #/t/savdo: the owner */
 const WHAT = { settings: 'Sozlama o‘zgardi', prices: 'Narxlar o‘zgardi', accepted: 'Oferta qabul qilindi', signup: 'Yangi kabinet', reset: 'Parol tiklandi', booked: 'To‘lov yozildi', to_refund: 'Qaytariladigan pul', refunded: 'Pul qaytarildi', undone: 'To‘lov bekor qilindi', offer: 'Shaxsiy taklif', free: 'Bepul qilindi', not_free: 'Bepulligi tugatildi', unlink: 'Telefon va Telegram uzildi', linked: 'Telefon va Telegram ulandi', add_days: 'Kun qo‘shildi', click_cancelled: 'Click to‘lovni bekor qildi', click_lost: 'Click: buyurtmasi topilmagan to‘lov', click_kept: 'Click to‘lovi joyida' };
@@ -1375,6 +1375,69 @@ M.saleCard = (st) => { if (!eight()) return null; const card = (id, href, ic, t,
 
 M.on(/^boshlash$/, () => viewJoin('new')); M.on(/^tiklash$/, () => viewJoin('reset'));
 M.on(/^t\/obuna$/, viewPlan, 'teacher'); M.on(/^t\/ulash$/, viewLink, 'teacher'); M.on(/^t\/savdo$/, viewSale, 'teacher'); M.on(/^t\/savdo\/(\d+)$/, viewSaleOne, 'teacher');
+})();
+/* DEMO-LAW · #/narxlar: the page that sells, only while the sale is open. Short address to send: …/demo-law/narxlar (web/narxlar.html).
+   Nothing here is made up: prices, days and savings are reckoned from the plans of today, the screens are real. What stands in «Nima ochiladi» is what other teachers may give now:
+   when the owner opens more mocks to them, change INSIDE too. */
+(function () {
+'use strict';
+const { h, fill, icon, S } = M;
+const INSIDE = 'Mock test 1: 45 ta savol';
+
+const span = (p) => Math.round(p.days / 30), plain = (n) => M.som(n).replace(/\u00a0/g, ' ');
+const hello = (more) => `Assalomu alaykum! ${(S.info && S.info.brand) || 'DEMO-LAW'}’da ustoz kabineti ochmoqchiman.\n${more}\nAvval 14 kun bepul sinab ko‘raman.\nIsmim: `;
+
+/* what a button does: a teacher who is signed in goes to the own plans; with a bot everybody signs up alone; otherwise the owner's Telegram opens with the wish already written */
+function door(label, wish, cls, id) {
+  if (M.tTok()) return h('a', { class: cls, id, href: '#/t/obuna' }, 'Tarifimni ochish');
+  if (M.canJoin()) return h('a', { class: cls, id, href: '#/boshlash' }, label);
+  const o = M.askTeacher(label, hello(wish)); return o ? h('a', { class: cls, id, href: o.href, target: o.target, rel: o.rel }, o.t) : null;
+}
+
+/* the plans: one question as in the exam, three answers */
+function plans(list) {
+  const lens = [...new Set(list.map(span))].sort((a, b) => a - b), box = h('div', { class: 'nx-plans', id: 'nxPlans' }), one = (p) => list.find((x) => x.max === p.max && span(x) === 1);
+  const off = (n) => Math.max(0, ...list.filter((p) => span(p) === n && one(p)).map((p) => Math.floor((1 - p.price / (one(p).price * n)) * 100)));
+  const draw = (n) => fill(box, list.filter((p) => span(p) === n).sort((a, b) => a.max - b.max).map((p) => { const o = one(p), less = o ? o.price * n - p.price : 0;
+    return h('article', { class: 'nx-plan', 'data-plan': p.id }, h('h3', null, p.title), h('p', { class: 'nx-sum num' }, M.som(p.price)), h('p', { class: 'nx-per' }, n > 1 ? `${p.days} kun, oyiga ${M.som(Math.round(p.price / n))}` : `${p.days} kun`),
+      n > 1 && less > 0 ? h('p', { class: 'nx-less num' }, `${M.som(less)} tejaysiz`) : null, door('Shu tarifni tanlash', `Tarif: ${p.title}, ${n} oy (${plain(p.price)})`, 'btn block big')); }));
+  const pick = h('div', { class: 'nx-pick', role: 'radiogroup', 'aria-label': 'Necha oyga' }, lens.map((n, i) => h('button', { type: 'button', role: 'radio', 'aria-checked': i ? 'false' : 'true', tabindex: i ? '-1' : '0', 'data-n': n,
+    onclick: (e) => { for (const b of pick.children) { const on = b === e.currentTarget; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; } draw(n); },
+    onkeydown: (e) => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const b = pick.children[(i + d + lens.length) % lens.length]; b.focus(); b.click(); } },
+  h('i', { 'aria-hidden': 'true' }, 'ABCDEF'[i]), h('b', null, `${n} oy`), off(n) ? h('span', null, `${off(n)}% gacha arzon`) : null)));
+  draw(lens[0]); return [lens.length > 1 ? h('p', { class: 'nx-ask' }, 'Necha oyga olasiz?') : null, lens.length > 1 ? pick : null, box];
+}
+
+const feature = (src, alt, title, text, cls) => h('article', { class: 'nx-f ' + (cls || '') }, h('div', { class: 'nx-pic' }, h('img', { src, alt, loading: 'lazy' })), h('h3', null, title), h('p', null, text));
+const qa = (q, ...a) => h('details', { class: 'nx-q' }, h('summary', null, q), h('p', null, a));
+
+async function viewPrices() {
+  const sale = M.sale(); if (!sale || !(sale.plans || []).length) { location.replace('#/ustozlar'); return; }
+  const F = M.front, draft = (S.info.materials || []).some((m) => m.title === 'Mock test 1' && m.status === 'draft'), more = M.askTeacher('Telegramda yozish', hello('O‘quvchilarim 60 nafardan ko‘p: ').replace('\nAvval 14 kun bepul sinab ko‘raman.', '')), top = Math.max(...sale.plans.map((p) => p.max));
+  const lp = F.blank('lp-n', `${(S.info && S.info.brand) || 'DEMO-LAW'} — narxlar`, [['#tariflar', 'Tariflar'], ['#imkon', 'Nima ochiladi'], ['#savollar', 'Savollar'], ['#/ustozlar', 'Ustozlar uchun']], 't');
+  lp.append(h('div', { class: 'lp-band' }, h('section', { class: 'lp-sec lp-hero nx-hero' }, h('div', null, h('h1', null, 'Test varaqlarini qo‘lda tekshirmang'),
+    h('p', { class: 'lead' }, 'Telefon kamerasini tuting: 1–35-javoblar shu zahoti tekshiriladi. Yozma javoblarni siz tasdiqlaysiz.'),
+    h('div', { class: 'cta2' }, door('14 kun bepul sinash', 'Tarifni keyin tanlayman.', 'btn big gold', 'nxTry'), h('a', { class: 'btn big line-w', href: '#/namuna' }, 'Namuna sinfni ko‘rish')),
+    M.tTok() ? null : h('p', { class: 'who' }, 'Karta so‘ralmaydi.')),
+  h('div', { class: 'nx-show', 'aria-hidden': 'true' }, h('img', { class: 'lap', src: 'img/teacher-results-d.webp', alt: '' }), h('img', { class: 'ph', src: 'img/teacher-camera-m.webp', alt: '' })))));
+  lp.append(h('section', { class: 'lp-sec', id: 'tariflar' }, h('h2', null, 'Narx faqat o‘quvchilar soniga bog‘liq'), plans(sale.plans),
+    more ? h('p', { class: 'more' }, `${top} nafardan ko‘pmi? Narxni kelishamiz: `, h('a', { href: more.href, target: more.target, rel: more.rel }, more.t)) : null));
+  lp.append(h('section', { class: 'lp-sec', id: 'imkon' }, h('h2', null, 'Tariflarning ichi bir xil'), h('div', { class: 'nx-fs' },
+    feature('img/teacher-camera-m.webp', 'Telefon javoblar varaqasini tekshirmoqda', 'O‘z testingizni tekshirasiz', 'Kalitni kiritasiz, varaqani chop etasiz, telefon tekshiradi. Testlar soni cheklanmagan.', 'nx-own'),
+    feature('img/teacher-results-d.webp', 'Natijalar jadvali', 'Natijalar bitta jadvalda', 'Kim nechta topdi, qaysi bo‘limda qiynaldi: o‘zi hisoblanadi.', 'nx-tab'),
+    feature('img/sertifikat.webp', 'O‘quvchining sertifikati', 'O‘quvchiga sertifikat', 'Topshiriqni tugatgan o‘quvchi uni telefoniga yuklab oladi. Bu davlat sertifikati emas.', 'nx-cert')),
+  h('p', { class: 'more', id: 'nxInside' }, h('b', null, INSIDE), ` ham ichida: ekranda yoki qog‘ozda, 90 daqiqa.${draft ? ' Savollarini huquqshunos hali tasdiqlamagan.' : ''}`)));
+  lp.append(h('section', { class: 'lp-sec' }, h('h2', null, 'Boshlash uch qadam'), h('ol', { class: 'nx-steps' },
+    (M.canJoin() ? ['Telefon raqamingiz bilan ro‘yxatdan o‘tasiz.', 'O‘zingizga parol qo‘yasiz.'] : ['Telegramda yozasiz, sizga shaxsiy havola keladi.', 'Havolani ochib, parol qo‘yasiz.']).concat('O‘quvchilaringizni qo‘shasiz: ularga ID va parol yetarli.').map((t) => h('li', null, t)))));
+  lp.append(h('section', { class: 'lp-sec', id: 'savollar' }, h('h2', null, 'Savollar'), h('div', { class: 'nx-qs' },
+    qa('Qanday to‘layman?', 'Kabinetda tarifni tanlaysiz va to‘lov ma’lumotini olasiz. To‘lov tasdiqlangach muddat qo‘shiladi. Pul hech qachon avtomatik yechilmaydi.'),
+    qa('14 kundan keyin nima bo‘ladi?', 'Davom etsangiz, tarif tanlaysiz. To‘lamasangiz, natijalar ko‘rinib turadi, lekin yangi topshiriq va yangi qog‘oz test yopiladi.'),
+    qa('O‘quvchilar ham to‘laydimi?', 'Yo‘q, faqat ustoz to‘laydi.'),
+    qa('Pulni qaytarib olsam bo‘ladimi?', 'Birinchi to‘lovdan keyin 7 kun ichida, ', h('a', { href: '#/oferta' }, 'oferta'), 'dagi shart bilan.'))));
+  lp.append(h('section', { class: 'lp-sec join' }, h('div', { class: 'lp-cta-band' }, h('div', null, h('h2', null, 'Birinchi varaqani bugun tekshiring'), h('p', null, '14 kun bepul, 60 nafargacha o‘quvchi.')), h('div', { class: 'row' }, door('14 kun bepul sinash', 'Tarifni keyin tanlayman.', 'btn big gold')))),
+    F.foot([['#/ustozlar', 'Ustozlar uchun'], ['#/oferta', 'Oferta'], ['#/maxfiylik', 'Maxfiylik']]));
+}
+M.on(/^narxlar$/, viewPrices);
 })();
 /* DEMO-LAW · privacy page (#/maxfiylik) and the printed consent slip. Drafts: a lawyer reads both before other teachers' real students come. */
 (function () {
