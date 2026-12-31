@@ -1,4 +1,4 @@
-window.M = { build: '1dfe09f768' };
+window.M = { build: '1f7608cecd' };
 /* DEMO-LAW · core: DOM helpers, icons, API, storage, queue, theme, sounds, router, page frame.
    Plain JS, no build step. Everything lives on window.M so the page scripts can share it. */
 (function () {
@@ -217,6 +217,7 @@ M.MSG = {
   ask_owner: 'Qolgan kunlaringiz hisobini sotuvchi bilan kelishing.', later_first: 'Avval keyingi to‘lovni bekor qiling yoki qaytaring: u shu to‘lovga suyangan.', order_said: 'Oldingi buyurtmaga «To‘ladim» degansiz. To‘lamagan bo‘lsangiz, avval «Hali to‘lamadim»ni bosing.',
   expired: 'Buyurtma muddati tugadi. To‘lamagan bo‘lsangiz, tarifni qaytadan tanlang. To‘lab bo‘lgan bo‘lsangiz, chekni sotuvchiga yuboring.',
   no_version: 'Avval «Oferta tahriri»ni yozing: ustozlar aynan shu tahrirni qabul qiladi.', bad_password: 'Parol noto‘g‘ri.',
+  no_tg: 'Avval Sozlamalarda Telegramingizni yozing.', bad_prices: 'Uzunroq muddat qisqasidan qimmat, lekin oyma-oy to‘lashdan arzon yoki teng bo‘lsin.',
   bad_url: 'Havola https:// bilan boshlansin. Click havolasida faqat service_id va merchant_id bo‘lsin.',
 };
 /* a student never reads about plans: the teacher's class has run out, for the student the work is just closed */
@@ -301,6 +302,7 @@ M.S = { info: null, me: null, home: null, tme: null };
 M.tTok = () => LS.get('t'); M.sTok = () => LS.get('s');
 M.many = () => !!(M.S.info && M.S.info.v >= 7);                                 // is there more than one class at all?
 M.invited = () => !!(M.S.tme && M.S.tme.no != null && !M.S.tme.owner);
+M.canJoin = () => !!(M.sale() && M.sale().bot);      // signing up alone needs the bot; without it a teacher writes to the owner
 M.sale = () => { const i = M.S.info; return i && i.v >= 8 && i.sale && i.sale.open ? i.sale : null; };      // what the front pages may offer; null = the door is shut
 M.siteBase = () => location.origin + location.pathname.replace(/[^/]*$/, '');
 M.copy = async (text, said) => { try { await navigator.clipboard.writeText(text); M.toast(said || 'Nusxalandi', 'ok'); } catch (e) { prompt('Nusxalang:', text); } };
@@ -1073,16 +1075,16 @@ const brand = () => (S.info && S.info.brand) || 'DEMO-LAW';
 const tgUrl = M.tgUrl;
 const telUrl = (p) => 'tel:' + String(p).replace(/[^\d+]/g, '');
 /* how to reach the teacher: Telegram first, then the phone; nothing when the settings have neither */
-const ask = (t) => { const i = S.info || {}; return i.tg ? { t: t || 'Ustozga yozish', href: tgUrl(i.tg), target: '_blank', rel: 'noopener' } : i.phone ? { t: 'Qo‘ng‘iroq qilish', href: telUrl(i.phone) } : null; };
+const ask = (t, say) => { const i = S.info || {}; return i.tg ? { t: t || 'Ustozga yozish', href: tgUrl(i.tg) + (say ? '?text=' + encodeURIComponent(say) : ''), target: '_blank', rel: 'noopener' } : i.phone ? { t: 'Qo‘ng‘iroq qilish', href: telUrl(i.phone) } : null; };
 /* a line that says something the platform has not said yet (first visit only): its room is left free */
 const soon = (el) => { if (el && S.info && S.info.wait) el.style.visibility = 'hidden'; return el; };
-M.askTeacher = ask; M.whoOpens = () => `platforma egasi${S.info && S.info.wait ? ' ' + 'o'.repeat(16) : ''}${S.info && S.info.teacher ? ' ' + nice(S.info.teacher) : ''} ochib beradi.`;   // the link may come from a student: never "ask whoever sent it"
+M.askTeacher = ask; M.askCabinet = () => ask('Telegramda kabinet so‘rash', `Assalomu alaykum! ${(S.info && S.info.brand) || 'DEMO-LAW'}’da ustoz kabineti ochmoqchiman.\nIsmim: \nO‘quvchilarim soni: `); M.whoOpens = () => `platforma egasi${S.info && S.info.wait ? ' ' + 'o'.repeat(16) : ''}${S.info && S.info.teacher ? ' ' + nice(S.info.teacher) : ''} ochib beradi.`;   // the link may come from a student: never "ask whoever sent it"
 const askLink = (o, cls) => h('a', { class: cls, href: o.href, target: o.target, rel: o.rel }, o.t);
 const nice = (t) => String(t || '').replace(/([oOgG])['`ʻʼ’]/g, '$1‘').replace(/['`ʼ]/g, '’');   // a name typed with the straight sign
 
 /* the button at the top: into the own cabinet when somebody is signed in, otherwise to the sign-in that fits the page ('t' teachers, 's' students) */
 /* while teachers can sign up themselves most of them come with a phone number; the plain #/ustoz is the owner's own field, where their password would be wrong. A device that remembers a personal link keeps that way */
-M.teacherDoor = () => (M.sale() && !LS.get('tw') ? '#/ustoz?tel' : '#/ustoz');
+M.teacherDoor = () => ((M.canJoin() || (S.info && 'tel' in S.info && M.sale())) && !LS.get('tw') ? '#/ustoz?tel' : '#/ustoz');
 const entry = (who) => (who !== 's' && M.tTok() ? ['#/t', 'Kabinetim'] : who !== 't' && M.sTok() ? ['#/s', 'Kabinetim'] : [who === 't' ? M.teacherDoor() : '#/kirish', 'Kirish']);
 const toPart = (id) => { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: 'smooth' }); };
 function topbar(menuItems, who) {
@@ -1179,7 +1181,7 @@ async function viewFront() {
 async function viewForTeachers() {
   const info = S.info || {}, mats = info.materials || [], contacts = info.phone || info.tg || info.addr, name = nice(info.teacher);
   const lp = blank('lp-t', `${brand()} — ustozlar uchun`, [['#qogoz', 'Qog‘oz test'], ['#kabinet', 'Kabinet'], ['#materiallar', 'Materiallar'], M.sale() ? ['#narx', 'Narxlar'] : null, contacts ? ['#aloqa', 'Bog‘lanish'] : null, ['#/oquvchilar', 'O‘quvchilar uchun']], 't');
-  const [cab, mine] = entry('t'), write = ask('Telegramda kabinet so‘rash'), inside = cab === '#/t', sale = M.sale();   // sale: teachers may sign up alone (plan.js). Until then first the sample class (demo.js), open to everybody; then how to ask for an own one
+  const [cab, mine] = entry('t'), write = M.askCabinet(), inside = cab === '#/t', sale = M.canJoin();   // sale: teachers may sign up alone (plan.js). Until then first the sample class (demo.js), open to everybody; then how to ask for an own one
   lp.append(h('div', { class: 'lp-band' }, h('section', { class: 'lp-sec lp-hero' },
     h('div', null, h('h1', null, 'Guruhingizni huquqshunoslik imtihoniga tayyorlang'),
       h('p', { class: 'lead' }, 'Topshiriq bering, qog‘oz testni telefon bilan tekshiring, natijalarni bitta jadvalda ko‘ring.'),
@@ -1199,7 +1201,7 @@ async function viewForTeachers() {
       h('article', { class: 'mat' }, h('h3', null, 'Imtihon uchun qonunlar'), h('p', null, '40 ta hujjat: har birining lex.uz havolasi va o‘zgargan moddalari.'), h('a', { class: 'btn ghost', href: '#/qonunlar' }, 'Ro‘yxatni ochish', icon('next', 's')))),
     areas.length ? h('div', { class: 'topics' }, areas.map(([a, l]) => h('div', null, h('h3', null, M.AREA[a]), h('ul', null, l.map((m) => h('li', null, m.title)))))) : null,
     h('p', { class: 'more' }, h('a', { href: '#/qollanma' }, 'Imtihon sanalari va formati'))));
-  if (sale) { try { await M.need(); lp.append(M.priceBand()); } catch (e) { /* without the prices: they stand behind «Bepul boshlash» too */ } }
+  if (M.sale()) { try { await M.need(); lp.append(M.priceBand()); } catch (e) { /* without the prices: they stand behind «Bepul boshlash» too */ } }
   if (contacts) lp.append(h('section', { class: 'lp-sec', id: 'aloqa' }, h('h2', null, 'Bog‘lanish'),
     h('p', { class: 'lead' }, info.about || (sale && (info.tg || info.phone) ? `Savolingiz bo‘lsa, ${[info.tg ? 'yozing' : '', info.phone ? 'qo‘ng‘iroq qiling' : ''].filter(Boolean).join(' yoki ')}.` : null) || (info.tg && info.phone ? 'Kabinet olish uchun yozing yoki qo‘ng‘iroq qiling.' : info.tg ? 'Kabinet olish uchun Telegramda yozing.' : info.phone ? 'Kabinet olish uchun qo‘ng‘iroq qiling.' : null)),
     h('div', { class: 'contacts' },
