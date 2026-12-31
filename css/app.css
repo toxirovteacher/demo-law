@@ -855,3 +855,5 @@ canvas.crop { width: 100%; height: auto; border-radius: 10px; border: 1px solid 
 @media (max-width: 699px) { .prices > div { flex-wrap: wrap; } .prices small { flex: 1 0 100%; } }
 @media (min-width: 700px) { .prices > div { justify-content: flex-start; } .prices small { flex-direction: column; } }
 .prt { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 8px; margin: 0 0 16px; } .prt b { grid-column: 1 / -1; } .prt span { display: block; font-size: 14px; color: var(--ink2); margin-bottom: 4px; } .prt .inp { padding-left: 10px; padding-right: 8px; font-size: 16px; }
+/* the price table of the terms: four columns on a phone */
+@media (max-width: 560px) { .offer .tbl { width: 100%; table-layout: fixed; } .offer .tbl th, .offer .tbl td { padding: 9px 4px; font-size: 14px; white-space: normal; overflow-wrap: break-word; } .offer .tbl th:first-child, .offer .tbl td:first-child { width: 30%; padding-left: 0; } }
