@@ -1,4 +1,4 @@
-window.M = { build: 'e8a5059bdf' };
+window.M = { build: '69baa75731' };
 /* DEMO-LAW · core: DOM helpers, icons, API, storage, queue, theme, sounds, router, page frame.
    Plain JS, no build step. Everything lives on window.M so the page scripts can share it. */
 (function () {
@@ -301,6 +301,7 @@ M.keptHome = () => { const k = M.demo ? null : kept.get('s_home', { p_token: M.s
 M.S = { info: null, me: null, home: null, tme: null };
 M.tTok = () => LS.get('t'); M.sTok = () => LS.get('s');
 M.many = () => !!(M.S.info && M.S.info.v >= 7);                                 // is there more than one class at all?
+M.isOwner = () => !!(M.many() && !M.demo && M.S.tme && M.S.tme.owner);           // the owner of the platform: an own page (#/owner), no class in the menu
 M.invited = () => !!(M.S.tme && M.S.tme.no != null && !M.S.tme.owner);
 M.canJoin = () => !!(M.sale() && M.sale().bot);      // signing up alone needs the bot; without it a teacher writes to the owner
 M.sale = () => { const i = M.S.info; return i && i.v >= 8 && i.sale && i.sale.open ? i.sale : null; };      // what the front pages may offer; null = the door is shut
@@ -457,10 +458,11 @@ document.addEventListener('touchstart', () => {}, { passive: true });
 M.teacherNav = () => {
   if (M.demo) return M.demoNav();
   const cur = location.hash.replace(/^#\/?/, '');
-  const T = [['t', 'grid', 'Umumiy'], ['t/oquvchilar', 'users', 'O‘quvchilar'], ['t/topshiriqlar', 'layers', 'Topshiriqlar'], ['t/reyting', 'trophy', 'Reyting'],
+  const own = M.isOwner(), inClass = own && /^t\/(sinfim|oquvchi|reyting|faollik|mehmonlar|qogoz|skaner|natijalar|testlar)/.test(cur);      // the owner's old class keeps its own menu, behind Sozlamalar
+  const T = own && !inClass ? [['owner', 'users', 'Ustozlar'], ['t/savdo', 'chart', 'Savdo'], ['t/topshiriqlar', 'layers', 'Materiallar'], ['t/sozlamalar', 'gear', 'Sozlamalar']].filter(([p]) => p !== 't/savdo' || M.S.info.v >= 8) : [...(own ? [['owner', 'back', 'Boshqaruv']] : []), [own ? 't/sinfim' : 't', 'grid', 'Umumiy'], ['t/oquvchilar', 'users', 'O‘quvchilar'], ['t/topshiriqlar', 'layers', 'Topshiriqlar'], ['t/reyting', 'trophy', 'Reyting'],
     ['t/faollik', 'activity', 'Faollik'], ['t/mehmonlar', 'guest', 'Mehmonlar'], ['t/qogoz', 'scan', 'Qog‘oz test'], ['t/sozlamalar', 'gear', 'Sozlamalar']].filter(([p]) => p !== 't/mehmonlar' || !M.invited());
-  const on = (p) => (p === 't' ? cur === 't' || cur.startsWith('t/k/') : cur === p || cur.startsWith(p + '/') || (p === 't/oquvchilar' && cur.startsWith('t/oquvchi/')) || (p === 't/topshiriqlar' && cur.startsWith('t/material/')) || (p === 't/sozlamalar' && /^t\/(ustozlar|obuna|savdo)/.test(cur)) || (p === 't/qogoz' && /^t\/(skaner|natijalar|testlar)/.test(cur)));
-  const nav = h('nav', { class: 'tnav', 'aria-label': 'Kabinet bo‘limlari' }, T.map(([p, ic, l]) => h('a', { href: '#/' + p, class: on(p) ? 'on' : '' }, icon(ic), l)));
+  const on = (p) => (p === 't' ? cur === 't' || cur.startsWith('t/k/') : cur === p || cur.startsWith(p + '/') || (p === 't/oquvchilar' && cur.startsWith('t/oquvchi/')) || (p === 't/topshiriqlar' && cur.startsWith('t/material/')) || (p === 'owner' && !inClass && cur.startsWith('t/ustozlar')) || (!own && p === 't/sozlamalar' && /^t\/(ustozlar|obuna|savdo)/.test(cur)) || (p === 't/qogoz' && /^t\/(skaner|natijalar|testlar)/.test(cur)));
+  const nav = h('nav', { class: 'tnav' + (own && !inClass ? ' four' : ''), 'aria-label': own ? 'Bo‘limlar' : 'Kabinet bo‘limlari' }, T.map(([p, ic, l]) => h('a', { href: '#/' + p, class: on(p) ? 'on' : '' }, icon(ic), l)));
   setTimeout(() => { const a = nav.querySelector('.on'); if (a && a.scrollIntoView) a.scrollIntoView({ inline: 'center', block: 'nearest' }); }, 0);
   return nav;
 };
@@ -497,10 +499,12 @@ const ver = () => (M.S.info || LS.json('info', null) || {}).v || 99;      // not
 const some = (...l) => () => l.filter(Boolean).map((x) => (Array.isArray(x) ? x : [x]));
 const PAGES = [
   { re: /^$/, front: 1 }, { re: /^ustozlar$/, front: 1 }, { re: /^oquvchilar$/, front: 1 }, { re: /^qollanma$/, front: 1 }, { re: /^(kirish|qonunlar)$/, form: 1 }, { re: /^ustoz$/, self: 1 },
+  { re: /^owner$/, if: () => !!M.tTok(), keep: 1, ask: () => (LS.get('tw') ? [] : [['o_teachers'], ...(ver() >= 8 ? [['o_sales']] : [])]) }, { re: /^owner$/, self: 1 },
   { re: /^s$/, keep: 1, ask: some('s_home', 's_profile', 's_mock_best') }, { re: /^s\/tahlil$/, keep: 1, ask: some('s_home', 's_profile', 's_results') }, { re: /^s\/reyting$/, keep: 1, ask: some('s_ranking') },
   { re: /^s\/profil$/, keep: 1, ask: some('s_home', 's_profile') }, { re: /^s\/mocklar$/, keep: 1, ask: some('s_home', 's_profile', 's_mock_best') }, { re: /^s\/qogoz$/, keep: 1, ask: some('s_results') },
   { re: /^s\/xatolar$/ }, { re: /^s\/((map|sert)\/[0-9a-f-]{36}|ish\/[^/]+\/[^/]+)$/, ask: some('s_home') }, { re: /^s\/o\/([0-9a-f-]{36})\/(\d+)$/, ask: (p, map, i) => { const m = M.stepGuess(map, +i); return [['s_home']].concat(m ? [['s_material', { p_material: m }]] : []); } },
   { re: /^t$/, keep: 1, ask: () => [['t_overview']].concat(LS.get('tw') ? [] : [['t_materials']], !LS.get('tw') && ver() >= 7 ? [['o_teachers']] : [], !LS.get('tw') && ver() >= 8 ? [['o_sales']] : []) },      // tw: this device belongs to a teacher who was invited; the owner asks more
+  { re: /^t\/sinfim$/, keep: 1, ask: some('t_overview', 't_materials') },
   { re: /^t\/oquvchilar$/, keep: 1, ask: some('t_students') }, { re: /^t\/oquvchi\/([1-9]\d{4})$/, keep: 1, ask: (p, id) => [['t_student', { p_id: id }]].concat(LS.get('tw') ? [['t_materials']] : []) },
   { re: /^t\/topshiriqlar$/, keep: 1, ask: some('t_materials', 't_maps', 't_students') }, { re: /^t\/reyting$/, keep: 1, ask: () => [['t_students']].concat(LS.get('rgrp') != null ? [['t_ranking', { p_group: LS.get('rgrp') }]] : []) },
   { re: /^t\/faollik$/, keep: 1, ask: some('t_activity') }, { re: /^t\/mehmonlar$/, keep: 1, ask: () => (LS.get('tw') ? [] : [['t_guests'], ['t_settings']]) }, { re: /^t\/sozlamalar$/, ask: some('t_settings') }, { re: /^t\/ustozlar(\/\d+)?$/, ask: some('o_teachers') }, { re: /^t\/(obuna|ulash|savdo|savdo\/\d+|material\/[a-z0-9-]+(\/[a-z0-9-]+)?)$/ },
@@ -510,7 +514,7 @@ const PAGES = [
 M.stepGuess = (map, i) => { const d = M.S.home || M.keptHome(), m = d && d.maps.find((x) => x.id === map), s = m && m.steps[i]; return s && i <= M.nextStep(m) ? s.m : null; };
 
 /* the part for teachers (js/ustoz.js: cabinet, owner, plans, papers, library, scanner, sample class) comes when such a page is opened; for somebody signed in as a teacher ahead of time */
-const PART = /^(t|namuna|ustoz)(\/|$)|^(boshlash|tiklash|oferta|kelishuv|maxfiylik|narxlar)$/;
+const PART = /^(t|namuna|ustoz)(\/|$)|^(owner|boshlash|tiklash|oferta|kelishuv|maxfiylik|narxlar)$/;
 let part = null, stale = false; M.partIn = false;
 M.need = () => {
   if (M.partIn) return Promise.resolve();
@@ -583,10 +587,10 @@ M.route = async (same, quiet, replay) => {
   const partCame = async () => { const e = await come; come = null; if (my !== seq) return false; if (e) noPart(e); return !e; };
   if (come && /^namuna/.test(path) && !(await partCame())) return;
   if (M.demoSwitch) M.demoSwitch(/^namuna(\/|$)/.test(path)); if (M.demo) { path = path.replace(/^namuna/, 't'); if (!M.demoHas(path)) { location.replace('#/namuna'); return; } }
-  const pg = (!M.demo && PAGES.find((x) => x.re.test(path))) || {}, role = M.demo ? 't' : pg.re && /^[st](\/|$)/.test(path) ? path[0] : '';
+  const pg = (!M.demo && PAGES.find((x) => x.re.test(path) && (!x.if || x.if()))) || {}, role = M.demo ? 't' : pg.re && /^[st](\/|$)/.test(path) ? path[0] : path === 'owner' && M.tTok() ? 't' : '';
   if (S.me && M.sTok() && S.me.id !== M.meId()) { M.forget(); S.me = null; }      // somebody else signed in in another tab: this one goes on as them
   const tok = role === 't' ? M.tTok() : role ? M.sTok() : '';
-  if (role && !tok) { location.hash = role === 't' ? '#/ustoz' : '#/kirish'; return; }
+  if (role && !tok) { location.hash = role === 't' ? M.doorOf() : '#/kirish'; return; }
   R.front = pg.front; R.form = pg.form; const fast = !!pg.keep && !quiet && !replay;
   /* everything that is needed is asked at the same moment */
   let who = null, inf = null;
@@ -605,7 +609,7 @@ M.route = async (same, quiet, replay) => {
   if (inf) await inf; if (my !== seq) return;   // somebody has gone on to another page meanwhile: this one no longer decides anything
   if (who) { const x = await who; if (x.err) refused(x.err, 'whoami', !!M.demo); if (my !== seq || !(role === 't' ? isTeacher(x) : isStudent(x))) return; }
   else if (role === 's' && meP && !fast) { if (!(await meP) || my !== seq) return; }
-  if (role === 't') { if (S.tme.blocked) return M.closedPage(); if (M.invited()) LS.put('tw', { code: S.tme.code, name: S.tme.name }); }
+  if (role === 't') { if (S.tme.blocked) return M.closedPage(); if (M.isOwner()) LS.set('own', '1'); if (M.invited()) LS.put('tw', { code: S.tme.code, name: S.tme.name }); }
   if (role === 's') {
     if (!S.me) return;      // the sign-in turned out to have ended while the rest was on its way: the door is opening already
     if (shelf !== S.me.id) { shelf = S.me.id; LS.keys('korib:').forEach((k) => { if (!k.startsWith(`korib:${shelf}:`)) LS.del(k); }); }      // another student: the last one's reviews go
@@ -629,11 +633,12 @@ M.route = async (same, quiet, replay) => {
 };
 /* a finger on a link into that part: it is fetched while the finger is still down */
 document.addEventListener('pointerdown', (e) => { const a = e.target.closest && e.target.closest('a[href^="#/"]'); if (a && PART.test(a.getAttribute('href').slice(2).replace(/\?.*$/, ''))) M.need().catch(() => {}); }, { passive: true });
+M.doorOf = () => (LS.get('own') ? '#/owner' : '#/ustoz');      // own: this device was last used by the owner of the platform
 M.onAuthLost = (fn) => {
-  const teacher = String(fn || '').startsWith('t_') || location.hash.startsWith('#/t');
+  const teacher = /^[to]_/.test(String(fn || '')) || /^#\/(t|owner)/.test(location.hash);
   if (teacher) { LS.del('t'); M.S.tme = null; } else { LS.del('s'); LS.del('me'); M.S.me = null; }
   M.forget();
-  M.toast(M.MSG.auth, 'bad'); location.hash = teacher ? '#/ustoz' : '#/kirish';
+  M.toast(M.MSG.auth, 'bad'); const to = teacher ? M.doorOf() : '#/kirish'; if (location.hash === to) M.route(true); else location.hash = to;
 };
 window.addEventListener('hashchange', () => M.route());
 M.start = () => { M.route(); setTimeout(() => M.Q.flush(), 1500); if (M.tTok()) (window.requestIdleCallback || ((f) => setTimeout(f, 2500)))(() => M.need().catch(() => {}), { timeout: 6000 }); };
@@ -1482,12 +1487,13 @@ async function viewStudentLogin(qrId, qrCode) {
   draw();
 }
 
-async function viewTeacherLogin() {
-  if (M.tTok()) { location.hash = '#/t'; return; }
+/* the teachers' door (#/ustoz) and the owner's (#/owner, `own`). Where there are several classes the owner's password field stands only at the owner's door */
+async function viewTeacherLogin(own, open) {
+  if (M.tTok() && !own) { location.hash = '#/t'; return; }
   try { S.info = await rpc('app_info'); } catch (e) {}
   const info = S.info || {};
-  if (!info.setup && !/\?tel\b/.test(location.hash) && await M.knownDoor()) return;      // ?tel: somebody comes with a phone number, whoever used this device before
-  const main = M.page({ title: 'Ustoz kabineti', back: '#/ustozlar', cls: 'narrow' });
+  if (!own && !info.setup && !/\?tel\b/.test(location.hash) && await M.knownDoor()) return;      // ?tel: somebody comes with a phone number, whoever used this device before
+  const main = M.page({ title: own ? 'Platforma egasi' : 'Ustoz kabineti', back: own ? '#/' : '#/ustozlar', cls: 'narrow' });
   const err = h('div', { class: 'err', role: 'alert' });
   const done = (r) => M.teacherIn(r);
   if (info.setup) {
@@ -1505,24 +1511,23 @@ async function viewTeacherLogin() {
         h('label', { class: 'field' }, h('span', null, 'Ismingiz (ixtiyoriy)'), nm), err, go)));
     return;
   }
+  if (!own && M.many()) {      // a teacher comes with a phone number or with the own link
+    const tel = M.phoneIn(), link = M.haveLink(!tel); fill(main, h('div', { class: 'auth' }, h('div', { class: 'hello' }, M.mark(), h('h1', null, 'Ustoz kabineti'), tel ? null : h('p', null, 'Sizga yuborilgan shaxsiy havola bilan kiring.')), tel, link)); return;
+  }
   const pw = M.pwField({ id: 'tPw', autocomplete: 'current-password', placeholder: 'Parol' });
   const go = h('button', { class: 'btn block big', type: 'submit', id: 'tGo' }, 'Kirish');
-  const tel = info.v >= 8 && /\?tel\b/.test(location.hash);      // the phone number first: the owner's field, and his name, only behind a small link (ten wrong tries there would lock him out)
   const form = h('form', { class: 'card', onsubmit: async (e) => {
       e.preventDefault(); err.textContent = ''; M.busy(go, true, '');
-      try { const r = await rpc('teacher_signin', { p_password: pw.inp.value }); if (r.ok) return done(r); err.textContent = r.err === 'bad_login' ? 'Parol noto‘g‘ri.' + (M.many() ? ' Sizga kabinet havolasi yuborilgan bo‘lsa, o‘sha havoladan kiring.' : '') + (M.telDoor() ? ' O‘zingiz ro‘yxatdan o‘tgan bo‘lsangiz, «Telefon raqami bilan kirish»ni tanlang.' : '') : M.msgOf(r.err); M.snd('no'); }
+      try { const r = await rpc('teacher_signin', { p_password: pw.inp.value }); if (r.ok) return done(r); err.textContent = r.err === 'bad_login' ? 'Parol noto‘g‘ri.' : M.msgOf(r.err); M.snd('no'); }
       catch (e2) { err.textContent = M.msgOf(e2); }
       M.busy(go, false, 'Kirish');
     } }, h('label', { class: 'field' }, h('span', null, 'Parol'), pw.el), err, go,
-      h('p', { class: 'small muted', style: 'margin:14px 0 0' }, 'Bu qurilmada kabinet 90 kun ochiq turadi; har kirganingizda muddat yangilanadi.'));
-  if (tel) {
-    const head = () => h('div', { class: 'hello' }, M.mark(), h('h1', null, 'Ustoz kabineti'));
-    fill(main, h('div', { class: 'auth' }, head(), M.phoneIn(), M.haveLink(), h('p', { class: 'center', style: 'margin:6px 0 0' }, h('button', { class: 'link', type: 'button', id: 'pwOpen', onclick: () => {
-      fill(main, h('div', { class: 'auth' }, head(), form, h('p', { style: 'margin:14px 0 0' }, h('button', { class: 'btn ghost block', type: 'button', id: 'phBack', onclick: () => M.route(true) }, icon('phone', 's'), 'Telefon raqami bilan kirish')))); pw.inp.focus(); } }, 'Platforma egasi sifatida kirish')))); return;
-  }
-  main.append(h('div', { class: 'auth' }, h('div', { class: 'hello' }, M.mark(), h('h1', null, 'Ustoz kabineti'), h('p', null, info.teacher ? `Xush kelibsiz, ${info.teacher}.` : 'Parolingiz bilan kiring.')), form, M.haveLink(), M.phoneIn()));
+      h('p', { class: 'small muted', style: 'margin:14px 0 0' }, 'Bu qurilmada 90 kun ochiq turadi; har kirganingizda muddat yangilanadi.'));
+  main.append(h('div', { class: 'auth' }, h('div', { class: 'hello' }, M.mark(), h('h1', null, own ? 'Platforma egasi' : 'Ustoz kabineti'), h('p', null, open ? `Bu qurilmada ${open} kabineti ochiq. Kirsangiz, u yopiladi.` : own || !info.teacher ? 'Parolingiz bilan kiring.' : `Xush kelibsiz, ${info.teacher}.`)), form,
+    own ? h('p', { class: 'center small' }, h('a', { href: M.tTok() ? '#/t' : M.teacherDoor() }, 'Men ustozman')) : null));
   setTimeout(() => pw.inp.focus(), 60);
 }
+M.ownerDoor = (open) => viewTeacherLogin(true, open);
 
 /* what leaves the phone with a student: said before, at sign-out and (`other`: whose it is) when a second login card is scanned */
 M.goes = (id, other) => {
@@ -1547,7 +1552,7 @@ M.logoutTeacher = async () => { const t = M.tTok(); LS.del('t'); M.S.tme = null;
 M.on(/^kirish$/, viewStudentLogin);
 M.on(/^kirish\/([1-9]\d{4})$/, viewStudentLogin);   // from the QR code on a login card
 M.on(/^k\/([1-9]\d{4})\/(\d{6})$/, viewStudentLogin);   // the same for a new student: number and start code
-M.on(/^ustoz$/, viewTeacherLogin);
+M.on(/^ustoz$/, () => viewTeacherLogin());
 })();
 /* DEMO-LAW · student app: home, journey maps, ranking, profile, certificate, paper results */
 (function () {
