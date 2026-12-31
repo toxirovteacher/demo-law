@@ -1,4 +1,4 @@
-if (window.M && M.build === '43f8d1a0ef') {
+if (window.M && M.build === '1dfe09f768') {
 /* DEMO-LAW · QR code generator (byte mode, versions 1–40, error correction L/M/Q/H, best mask).
    Written for the printed login cards; follows ISO/IEC 18004. M.qr(text) → { size, dark(x, y) }, M.qrPath(qr, x, y, cell) → SVG path data. */
 (function () {
@@ -809,17 +809,20 @@ async function viewTeacher(id) {
   fill(main, h('div', { class: 'card' }, h('h2', { style: 'margin:0 0 6px' }, t.name), s ? h('span', { class: 'badge ' + s[0] }, s[1]) : null, h('p', { class: 'muted', style: 'margin:10px 0 0' }, numbers(t)),
       t.until ? h('p', { class: 'small muted', style: 'margin:6px 0 0' }, `Havola ${M.fmtDate(t.until)} gacha amal qiladi.`) : null, !t.active && t.closed ? h('p', { class: 'small muted', style: 'margin:6px 0 0' }, `Yopilgan: ${M.fmtDate(t.closed)}`) : null),
     h('div', { class: 'stack' }, inOrder(live ? h('button', { class: 'btn block' + (fresh ? ' ghost' : ''), id: 'tSend', onclick: () => M.share(invite(t.name, t.code)) }, icon('send', 's'), 'Havolani yuborish') : null,
-      t.active ? h('button', { class: 'btn block' + (fresh ? '' : ' ghost'), id: 'tNew', onclick: async () => { if (!(await M.confirm('Eski havola, parol va ochiq kirishlar hozir to‘xtaydi. O‘quvchilarga ta’sir qilmaydi.', 'Yangi havola yaratish', false, 'Yangi havola'))) return; try { made(await call('o_teacher_link', { p_id: t.id }), 'Yangi havola tayyor'); } catch (e) { say(e); } } }, icon('refresh', 's'), 'Yangi havola') : null, cut),
+      t.active ? h('button', { class: 'btn block' + (fresh ? '' : ' ghost'), id: 'tNew', onclick: async () => { if (!(await M.confirm('Eski havola, parol va ochiq kirishlar hozir to‘xtaydi.' + (own && own.linked && 'tel' in S.info ? ' Telefon va Telegram ham uziladi, ustoz ularni o‘zi qayta ulaydi.' : '') + ' O‘quvchilarga ta’sir qilmaydi.', 'Yangi havola yaratish', false, 'Yangi havola'))) return; try { made(await call('o_teacher_link', { p_id: t.id }), 'Yangi havola tayyor'); } catch (e) { say(e); } } }, icon('refresh', 's'), 'Yangi havola') : null, cut),
       t.active ? h('button', { class: 'btn danger soft block', id: 'tClose', onclick: async () => { if (await M.confirm(`${t.name} kira olmaydi. O‘quvchilari, topshiriqlari va natijalari saqlanadi.`, 'Kabinetni yopish', true, 'Kabinetni yopish')) set(false); } }, icon('lock', 's'), 'Kabinetni yopish')
         : h('button', { class: 'btn block', id: 'tOpen', onclick: () => set(true) }, 'Qayta ochish')),
     h('p', { class: 'small muted', style: 'margin-top:14px' }, 'O‘quvchilarining ismi va natijalari sizga ko‘rinmaydi.'));
 }
 /* cards in Sozlamalar */
-M.ownerCards = (st) => (!M.many() ? null : [st.owner ? h('a', { class: 'card row nw', id: 'ownTeachers', href: '#/t/ustozlar', style: 'text-decoration:none;color:var(--ink)' }, icon('users'), h('span', { class: 'grow' }, h('b', null, 'Ustozlar'), h('span', { class: 'small muted', style: 'display:block' }, 'Boshqa ustozlarga alohida kabinet')), icon('next')) : null, M.saleCard(st),
-  st.code ? h('div', { class: 'card', id: 'myLink' }, h('h2', null, 'Mening havolam'), h('p', { class: 'small muted' }, howIn()), h('p', { class: 'linkbox num' }, M.kabinetLink(st.code)),
-    h('div', { class: 'row', style: 'gap:8px' }, sendMine(st.code, 'mySend'), h('button', { class: 'btn ghost', type: 'button', onclick: () => M.copy(M.kabinetLink(st.code), 'Havola nusxalandi') }, icon('copy', 's'), 'Nusxalash'))) : null]);
+M.ownerCards = (st) => (!M.many() ? null : (S.tme && !S.tme.owner && S.tme.plan && S.tme.plan.state === 'free' && !('tg' in S.tme.plan) && S.info.v >= 8 && setTimeout(() => M.planFresh(true), 0), [st.owner ? h('a', { class: 'card row nw', id: 'ownTeachers', href: '#/t/ustozlar', style: 'text-decoration:none;color:var(--ink)' }, icon('users'), h('span', { class: 'grow' }, h('b', null, 'Ustozlar'), h('span', { class: 'small muted', style: 'display:block' }, 'Boshqa ustozlarga alohida kabinet')), icon('next')) : null, M.saleCard(st),
+  st.code ? h('div', { class: 'card', id: 'myLink' }, h('h2', null, 'Mening havolam'), h('div', { class: 'small muted', id: 'myHow', style: 'margin-bottom:10px' }, howIn()), h('p', { class: 'linkbox num' }, M.kabinetLink(st.code)),
+    h('div', { class: 'row', style: 'gap:8px' }, sendMine(st.code, 'mySend'), h('button', { class: 'btn ghost', type: 'button', onclick: () => M.copy(M.kabinetLink(st.code), 'Havola nusxalandi') }, icon('copy', 's'), 'Nusxalash'))) : null]));
 /* the server does not say whether a class has a phone number. Seen here at the sign-in: said plainly; a class with a plan: only «if»; the others came by a link */
-const howIn = () => (S.tme && LS.get('bytel') === String(S.tme.no) ? 'Boshqa telefon yoki kompyuterda ro‘yxatdan o‘tgan telefon raqamingiz va parolingiz bilan kirasiz. Shu havola va parol bilan ham kirish mumkin. Uni hech kimga bermang.'
+const howIn = () => { const p = S.tme && !S.tme.owner && S.tme.plan; return !p || !('tg' in p) ? howGuess() : [p.tel ? `Boshqa telefon yoki kompyuterda ${M.telEnd(p.tel)} raqamingiz va parolingiz bilan kirasiz. Shu havola va parol bilan ham kirish mumkin. Uni hech kimga bermang.` : 'Boshqa telefon yoki kompyuterda shu havola va parolingiz bilan kirasiz. Uni hech kimga bermang.',
+  p.bot ? h('a', { class: 'keepn', id: 'telLink', href: '#/t/ulash' }, p.tg ? 'Telefon va Telegramni almashtirish' : 'Telegramni ulash') : null]; };      // 010: the server says it
+M.howIn = howIn;
+const howGuess = () => (S.tme && LS.get('bytel') === String(S.tme.no) ? 'Boshqa telefon yoki kompyuterda ro‘yxatdan o‘tgan telefon raqamingiz va parolingiz bilan kirasiz. Shu havola va parol bilan ham kirish mumkin. Uni hech kimga bermang.'
   : M.paying() ? 'Telefon raqami bilan ro‘yxatdan o‘tgan bo‘lsangiz, boshqa telefon yoki kompyuterda ham o‘sha raqam va parol bilan kirasiz. Shu havola va parol bilan ham kirish mumkin. Uni hech kimga bermang.'
   : 'Boshqa telefon yoki kompyuterda shu havola va parolingiz bilan kirasiz. Uni hech kimga bermang.');
 
@@ -955,12 +958,12 @@ M.planBar = () => {
   const box = h('div', { id: 'planBox' }); if (/^#\/t\/obuna/.test(location.hash)) return null; setTimeout(() => { drawLine(); M.planFresh(); }, 0); return box;
 };
 /* the numbers come with the sign-in check, the order only with t_plan (it knows everything the sign-in check says of a plan): asked once, again after five minutes, while a payment is checked after half a minute, or at once when something was changed here (now) */
-let asking = null; const pick = (x) => { const p = inCheck(x.order); for (const k of KEYS) p[k] = x[k]; return p; };
+let asking = null; const pick = (x) => { const p = inCheck(x.order); for (const k of KEYS) p[k] = x[k]; if ('tg' in x) for (const k of ['tg', 'tel', 'bot']) p[k] = x[k]; return p; };      // tg, tel, bot: from database step 010 on
 M.planFresh = (now) => {
   const me = S.tme; if (!eight() || M.demo || !me || me.owner || !M.tTok()) return Promise.resolve();
   if (asking) return now ? asking.then(() => M.planFresh(true)) : asking;
   if (!me.planAt && me.plan) me.planAt = Date.now(); if (!now && me.plan && (me.plan.state === 'free' || 'paid' in me.plan) && Date.now() - me.planAt < (me.plan.paid ? 3e4 : 3e5)) return Promise.resolve(); me.planAt = Date.now();
-  return (asking = rpc('t_plan', { p_token: M.tTok() }).then((x) => { if (x && x.state && S.tme === me) { me.plan = pick(x); drawLine(); drawShut(); const e = document.querySelector('#myPlan .small'); if (e && M.paying()) fill(e, lineOf(M.paying())[1]); } }).catch(() => {}).finally(() => { asking = null; }));
+  return (asking = rpc('t_plan', { p_token: M.tTok() }).then((x) => { if (x && x.state && S.tme === me) { me.plan = pick(x); drawLine(); drawShut(); const e = document.querySelector('#myPlan .small'), l = document.getElementById('myHow'); if (e && M.paying()) fill(e, lineOf(M.paying())[1]); if (l) fill(l, M.howIn()); } }).catch(() => {}).finally(() => { asking = null; }));
 };
 M.planReady = () => (!S.tme || !S.tme.plan ? M.planFresh() : readOnly() && !('paid' in S.tme.plan) ? M.beside(M.planFresh()) : Promise.resolve());      // right after a sign-in it is not known yet
 /* why something was refused, with the way out */
@@ -1002,8 +1005,10 @@ function headOf(p) {
   if (p.state === 'grace') return [`Obuna tugadi, yana ${p.days} kun ishlaydi`, `${day(p.until)} gacha hammasi ochiq, faqat yangi o‘quvchi qo‘shilmaydi.${p.pay === null ? '' : ' Keyin kabinet faqat o‘qish uchun ochiq qoladi.'}`];
   return ['Kabinet faqat o‘qish uchun ochiq', 'Hech narsa o‘chirilmaydi. To‘lovdan keyin hammasi yana ochiladi.'];
 }
-/* the server does not say whether a class has Telegram. A new link takes it off only when somebody with another name opens the class with it (viewDoor in owner.js remembers that); where it is not known: only «if» */
-const botNote = (p) => { const no = String((S.tme || {}).no); if (p.state === 'free' || LS.get('bytel') === no) return null;
+/* 010: t_plan says whether the class has Telegram. Before that step the server does not say it. A new link takes it off only when somebody with another name opens the class with it (viewDoor in owner.js remembers that); where it is not known: only «if» */
+const botNote = (p) => { const no = String((S.tme || {}).no); if (p.state === 'free') return null;
+  if ('tg' in p) return p.tg ? null : h('div', { id: 'botNote', style: 'margin-top:12px' }, h('p', { class: 'small muted', style: 'margin:0' }, 'Bot xabarlari ulanmagan. Muddatni shu yerda ko‘rasiz.'), p.bot ? h('a', { class: 'btn ghost block', id: 'botLink', href: '#/t/ulash', style: 'margin-top:10px' }, icon('send', 's'), 'Telegramni ulash') : null);
+  if (LS.get('bytel') === no) return null;
   return h('p', { class: 'small muted', id: 'botNote', style: 'margin:12px 0 0' }, (LS.get('nobot') === no ? 'Bot xabarlari ulanmagan.' : 'Kabinetga havola bilan kirgan bo‘lsangiz, bot xabarlari ulanmagan bo‘lishi mumkin.') + ' Muddatni shu yerda ko‘rasiz.'); };
 function stateCard(p, ordered) {
   const [h2, say] = headOf(p), pct = p.max ? Math.min(100, Math.round(p.used / p.max * 100)) : 0, run = !p.held && (p.state === 'trial' || p.state === 'active') && !(p.state === 'trial' && p.next);
@@ -1014,13 +1019,15 @@ function stateCard(p, ordered) {
 }
 /* An order that nobody reported as paid is gone from the answer when its time is over. This device remembers the last one, so that somebody who has paid finds the way: number, sum and end, nothing else */
 const ordKey = () => 'ord:' + S.tme.no;
+const oldKey = () => 'ordx:' + S.tme.no;      // the card about it was closed on this device
 function lapsed(x) {
+  if ('last' in x) { LS.del(ordKey()); return x.last && LS.get(oldKey()) !== x.last.id ? Object.assign({ over: true }, x.last) : null; }      // 010: the server knows it, on every device
   const o = x.order, n = x.payments.length; if (o) { LS.put(ordKey(), { id: o.id, amount: o.amount, until: o.until, n }); return null; }
   const k = LS.json(ordKey(), null); if (!k) return null; const late = Date.now() - new Date(k.until); if (late < 0 || late > 30 * DAY || n !== k.n) { LS.del(ordKey()); return null; } return k;      // gone before its time: paid or cancelled
 }
-function oldOrder(k, w, close) {      // «yopilgan»: its time is over, or it was cancelled on another device; that is not known here
+function oldOrder(k, w, close) {      // «yopilgan»: its time is over, or it was cancelled on another device; that is not known here. over: the server says that its time is over
   const no = short(k.id), text = `Buyurtma ${no}, ${som(k.amount).replace(/\u00a0/g, ' ')}. Pul o‘tkazganman, buyurtma yopilgan.`;
-  return h('section', { class: 'card', id: 'oldOrder' }, h('p', { style: 'margin:0' }, `Oldingi buyurtma № ${no} yopilgan. To‘lagan bo‘lsangiz, qayta to‘lamang${w ? `, ${/^tel:/.test(w.href) ? 'qo‘ng‘iroq qiling' : 'yozing'}.` : ': platforma egasiga ayting.'}`),
+  return h('section', { class: 'card', id: 'oldOrder' }, h('p', { style: 'margin:0' }, `Oldingi buyurtma № ${no} ${k.over ? 'muddati o‘tdi' : 'yopilgan'}. To‘lagan bo‘lsangiz, qayta to‘lamang${w ? `, ${/^tel:/.test(w.href) ? 'qo‘ng‘iroq qiling' : 'yozing'}.` : ': platforma egasiga ayting.'}`),
     w ? h('a', { class: 'btn ghost block', style: 'margin-top:12px', href: w.tg ? `${w.href}?text=${encodeURIComponent(text)}` : w.href, target: w.target, rel: w.rel }, icon(w.tg ? 'send' : 'phone', 's'), w.tg ? 'Sotuvchiga yozish' : w.t) : null,
     h('button', { class: 'btn ghost block', type: 'button', style: 'margin-top:8px', onclick: close }, 'Yopish'));
 }
@@ -1072,7 +1079,7 @@ async function viewPlan() {
   function draw() {
     wasSlow = slow(d.order);
     const free = d.state === 'free', w = seller(d.offer_tg), paidUp = d.state === 'active' || !!d.next, top = d.plans.filter((p) => !p.own).reduce((a, p) => Math.max(a, p.max), 0);
-    fill(main, stateCard(d, !!d.order), d.order ? orderCard(d, act) : d.old ? oldOrder(d.old, seller(d.offer_tg, 'Qo‘ng‘iroq qilish'), () => { LS.del(ordKey()); d.old = null; draw(); }) : null,
+    fill(main, stateCard(d, !!d.order), d.order ? orderCard(d, act) : d.old ? oldOrder(d.old, seller(d.offer_tg, 'Qo‘ng‘iroq qilish'), () => { if (d.old.over) LS.set(oldKey(), d.old.id); LS.del(ordKey()); d.old = null; draw(); }) : null,
       d.plans.length ? h('section', { class: 'card', id: 'plans' }, h('h2', null, d.order ? 'Boshqa tarif' : 'Tariflar'), h('p', { class: 'small muted' }, 'Har birida ustozlar uchun ochilgan barcha testlar, qog‘oz testni tekshirish va hisobotlar bor.'), d.pay ? null : h('div', { class: 'proof', id: 'noPay' }, icon('info'), h('div', null, 'Hozir to‘lov qabul qilinmaydi.')),
           planRows(d, act), err, !w ? null : h('div', { class: 'planx' }, h('div', { class: 'grow' }, h('b', null, `${top} nafardan ko‘p o‘quvchi`), h('small', { class: 'wy' }, 'Shaxsiy taklif: soni va narxi kelishiladi.')), sellerLink(w, 'btn ghost')),
           h('p', { class: 'small ofoot' }, h('a', { href: '#/oferta' }, 'Oferta: shartlar va pulni qaytarish')))
@@ -1087,6 +1094,32 @@ async function viewPlan() {
 const begun = (kind) => { const x = LS.json('signup', null); if (x && x.at > Date.now() - 30 * 6e4 && x.kind === kind) return x; return null; };
 const J = { bad_code: 'Kod noto‘g‘ri. Telegramdagi eng oxirgi kodni yozing.', bad_name: 'Ism-familiya 2–60 belgi bo‘lsin.', weak_password: 'Parol 8–72 belgi bo‘lsin.', no_offer: 'Davom etish uchun belgi qo‘ying.', closed: 'Ro‘yxatdan o‘tish hozir yopiq.', busy: 'Bugungi joylar to‘lgan yoki so‘rovlar juda ko‘p. Keyinroq urinib ko‘ring.' };
 const jSay = (e) => J[e && (e.code || e)] || M.msgOf(e);
+const telEnd = (t) => `oxiri ${t.slice(0, 2)} ${t.slice(2)}`; M.telEnd = telEnd;      // the page gets only the last four digits
+const botCard = (url) => h('div', { class: 'card' }, h('ol', { class: 'jsteps' }, h('li', null, 'Botni oching va ', h('b', null, 'Start'), ' tugmasini bosing.'), h('li', null, h('b', null, 'Raqamni yuborish'), ' tugmasini bosing.'), h('li', null, 'Bot bergan kod bilan shu sahifaga qayting.')),
+  h('a', Object.assign({ class: 'btn block big', id: 'jBot', href: url }, ext), icon('send', 's'), 'Telegram botini ochish'), qr(url, 'Telegram telefoningizda bo‘lsa, kamerani shu kodga tuting'), h('p', { class: 'jwait', role: 'status' }, h('span', { class: 'spin dark' }), 'Tasdiqlashingiz kutilmoqda'));
+/* #/t/ulash (database step 010): a class that is signed in gets a phone number and a Telegram account, or other ones than before. The password is asked, because Telegram can set a new one */
+async function viewLink() {
+  if (!eight() || S.tme.owner) { location.hash = '#/t'; return; }
+  const main = M.page({ title: 'Telegramni ulash', back: S.tme.plan && S.tme.plan.state === 'free' ? '#/t/sozlamalar' : '#/t/obuna', cls: 'narrow' }); M.loading(main); let p = await call('t_plan'); if (!main.isConnected) return; if (!('tg' in p)) { location.hash = '#/t/obuna'; return; }
+  const home = p.state === 'free' ? '#/t/sozlamalar' : '#/t/obuna', key = 'ulash:' + S.tme.no; let lost = false;      // lost: an answer did not arrive, so it may be done already
+  const done = (tel) => { LS.del(key); LS.set('bytel', S.tme.no); LS.del('nobot'); if (S.tme.plan) Object.assign(S.tme.plan, { tg: true, tel }); S.tme.planAt = 0; M.toast(`Ulandi. Kirish raqamingiz: ${telEnd(tel)} raqam.`, 'ok'); location.hash = home; };
+  const put = (...x) => { fill(main, h('div', { class: 'auth' }, x)); window.scrollTo(0, 0); }, now = () => { const x = LS.json(key, null); return x && x.at > Date.now() - 30 * 6e4 ? x : null; }; let on = null;
+  const shut = () => { on = null; put(h('div', { class: 'card center' }, h('h2', null, 'Hozir ulab bo‘lmaydi'), h('p', { class: 'muted' }, 'Kabinetingiz odatdagidek ishlaydi. Keyinroq urinib ko‘ring.'), h('a', { class: 'btn block', href: home }, 'Orqaga'))); };
+  const first = (why) => { on = null; LS.del(key); const err = errBox(), next = h('button', { class: 'btn block big', type: 'button', id: 'lkNext', onclick: async () => { M.busy(next, true, ''); err.textContent = '';
+      try { const r = await call('t_link_begin'); LS.put(key, { key: r.key, start: r.start, bot: r.bot, at: Date.now() }); toBot(); } catch (e) { if (e.code === 'closed') return shut(); err.textContent = M.msgOf(e); M.busy(next, false, 'Davom etish'); } } }, 'Davom etish'); if (why) err.textContent = why;
+    put(hello('Telegramni ulash', p.tg ? `Hozir ${telEnd(p.tel || '    ')} raqam ulangan. Yangisi uning o‘rniga o‘tadi.` : (p.state === 'free' ? 'P' : 'Muddat haqida bot xabar beradi, p') + 'arolni unutsangiz, o‘zingiz tiklaysiz.'), h('div', { class: 'card' }, h('p', { style: 'margin-top:0' }, 'Telegram raqamingizni tasdiqlaydi. Keyin boshqa qurilmada shu raqam va hozirgi parolingiz bilan kirasiz.'), err, next)); };
+  const toBot = () => { const x = now(); if (!x) return first(); on = 'bot'; put(hello('Raqamni Telegramda tasdiqlang'), botCard(`${M.tgUrl(x.bot)}?start=${x.start}`), h('div', { class: 'row between' }, h('button', { class: 'link', type: 'button', onclick: () => first() }, 'Boshidan boshlash'), h('button', { class: 'link', type: 'button', onclick: toCode }, 'Kod keldi'))); };
+  const toCode = () => { const x = now(); if (!x) return first(); on = 'code'; const code = h('input', { class: 'inp big num', id: 'lkCode', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '7', placeholder: '000000' }), pw = M.pwField({ id: 'lkPw', autocomplete: 'current-password', placeholder: 'Parol', maxlength: '72' }), err = errBox(), go = h('button', { class: 'btn block big', type: 'submit', id: 'lkGo' }, 'Ulash');
+    put(hello('Kod va parol'), h('form', { class: 'card', novalidate: true, onsubmit: async (e) => { e.preventDefault(); err.textContent = ''; const c = code.value.replace(/\D/g, ''); if (c.length !== 6) { err.textContent = 'Telegramdagi kodni yozing: 6 ta raqam.'; code.focus(); return; } M.busy(go, true, ''); on = null;
+        try { const r = await call('t_link_finish', { p_key: x.key, p_code: c, p_password: pw.inp.value });
+          if (r.ok) return done(r.tel); if (lost && r.err === 'code_old') { const n = await call('t_plan'); if (n.tg && n.tel && n.tel !== p.tel) return done(n.tel); p = n; }
+          if (r.err === 'code_old' || /_taken$/.test(r.err)) return first(M.msgOf(r.err)); err.textContent = r.err === 'bad_login' ? 'Parol noto‘g‘ri.' : jSay(r.err); M.snd('no'); } catch (er) { lost = true; err.textContent = M.msgOf(er); }
+        on = 'code'; M.busy(go, false, 'Ulash'); } },
+      h('label', { class: 'field' }, h('span', null, 'Telegramdagi kod'), code), h('label', { class: 'field' }, h('span', null, 'Kabinet paroli'), pw.el), err, go), h('div', { class: 'row between' }, h('button', { class: 'link', type: 'button', onclick: () => first() }, 'Boshidan boshlash'), h('button', { class: 'link', type: 'button', onclick: toBot }, 'Kod kelmadi')));
+    setTimeout(() => { if (code.isConnected) code.focus({ preventScroll: true }); }, 60); };
+  const ask = async () => { if (!on) return; const x = now(); if (!x) return first(M.MSG.code_old); const was = on, r = await rpc('signup_state', { p_key: x.key }).catch(() => null); if (!r || on !== was || !main.isConnected) return; if (r.state === 'dead') { if (was === 'bot' || !document.getElementById('lkCode').value) first(M.MSG.code_old); } else if (r.state === 'code') { if (Date.now() - x.at > 3e5) LS.put(key, Object.assign(x, { at: Date.now() })); if (was === 'bot') { M.snd('ok'); toCode(); } } };      // the server says how long the code lives
+  if (now()) { toBot(); await ask(); } else first(); if (main.isConnected) every(3000, ask);
+}
 async function viewJoin(kind) {
   const isNew = kind === 'new'; if (!eight()) { location.replace('#/ustozlar'); return; }
   const main = M.page({ title: isNew ? 'Bepul boshlash' : 'Parolni tiklash', back: isNew ? '#/ustozlar' : M.teacherDoor(), cls: 'narrow' }); M.loading(main);
@@ -1114,8 +1147,7 @@ async function viewJoin(kind) {
   /* 2: Telegram confirms the number */
   function toBot() {
     const x = begun(kind); if (!x) return first(); const url = `${M.tgUrl(x.bot)}?start=${x.start}`; on = 'bot';
-    put(hello('Raqamni Telegramda tasdiqlang'), h('div', { class: 'card' }, h('ol', { class: 'jsteps' }, h('li', null, 'Botni oching va ', h('b', null, 'Start'), ' tugmasini bosing.'), h('li', null, h('b', null, 'Raqamni yuborish'), ' tugmasini bosing.'), h('li', null, 'Bot bergan kod bilan shu sahifaga qayting.')),
-        h('a', Object.assign({ class: 'btn block big', id: 'jBot', href: url }, ext), icon('send', 's'), 'Telegram botini ochish'), qr(url, 'Telegram telefoningizda bo‘lsa, kamerani shu kodga tuting'), h('p', { class: 'jwait', role: 'status' }, h('span', { class: 'spin dark' }), 'Tasdiqlashingiz kutilmoqda')),
+    put(hello('Raqamni Telegramda tasdiqlang'), botCard(url),
       h('div', { class: 'row between' }, h('button', { class: 'link', type: 'button', onclick: restart }, 'Boshidan boshlash'), h('button', { class: 'link', type: 'button', id: 'jHave', onclick: () => toCode() }, 'Kod keldi')), noTg());
   }
   /* 3: the code and the password */
@@ -1129,7 +1161,7 @@ async function viewJoin(kind) {
       M.busy(go, true, ''); on = null;
       try {
         const r = await rpc('signup_finish', { p_key: x.key, p_code: c, p_name: x.name || null, p_password: pw.inp.value, p_offer: isNew ? true : null });
-        if (r.ok) { LS.del('signup'); telIn(r); if (!isNew) M.toast('Yangi parol saqlandi. Kirish raqami o‘zgarmadi: ro‘yxatdan o‘tgan raqamingiz bilan kirasiz. Boshqa qurilmalardagi kirishlar yopildi.', 'ok'); return; }
+        if (r.ok) { LS.del('signup'); telIn(r); if (!isNew) M.toast(`Yangi parol saqlandi. ${!r.tel ? 'Kirish raqami o‘zgarmadi: ro‘yxatdan o‘tgan raqamingiz bilan kirasiz.' : r.tel_new ? `Endi ${telEnd(r.tel)} raqam bilan kirasiz.` : `Kirish raqamingiz: ${telEnd(r.tel)} raqam.`} Boshqa qurilmalardagi kirishlar yopildi.`, 'ok'); return; }
         if (r.err === 'code_old') { if (lost) { LS.del('signup'); return taken(false); } return old(x); } if (r.err === 'phone_taken') { LS.del('signup'); return taken(true); } if (r.err === 'closed') return shut(); if (r.err === 'bad_name') return first(J.bad_name);
         no(jSay(r.err), r.err === 'bad_code' ? code : null);
       } catch (er) { lost = lost || !!er.net; no(jSay(er)); }
@@ -1146,9 +1178,9 @@ async function viewJoin(kind) {
   if (begun(kind)) { toBot(); await ask(); } else first();
   if (main.isConnected) every(3000, ask);
 }
-/* under the password form of #/ustoz: teachers who signed up themselves come with their phone number. While the sale is closed nobody else has one, so it shows only on a device where somebody came in that way before ('bytel').
+/* under the password form of #/ustoz: teachers who signed up themselves come with their phone number. While the sale is closed it shows only when the server says that somebody signs in by number (tel, from step 010 on) or on a device where somebody came in that way before ('bytel').
    The addresses #/ustoz?tel and #/tiklash work all the same: whoever signed up by phone is not locked out when the sale is closed again */
-M.telDoor = () => eight() && !!(M.sale() || LS.get('bytel') || /\?tel\b/.test(location.hash));
+M.telDoor = () => eight() && !!(M.sale() || (S.info && 'tel' in S.info) || LS.get('bytel') || /\?tel\b/.test(location.hash));
 const telIn = (r) => { LS.set('bytel', r.no); if (LS.get('nobot') === String(r.no)) LS.del('nobot'); M.teacherIn(r, true); };      // the number of the class, not of the phone
 M.phoneIn = () => {
   if (!M.telDoor()) return null; const box = h('div', { id: 'phBox', style: 'margin-top:14px' });
@@ -1160,12 +1192,12 @@ M.phoneIn = () => {
   if (/\?tel\b/.test(location.hash)) setTimeout(() => { const n = open(); setTimeout(() => n.focus(), 90); }, 0);
   fill(box, h('button', { class: 'btn ghost block', type: 'button', id: 'phOpen', onclick: () => open().focus() }, icon('phone', 's'), 'Telefon raqami bilan kirish'), start()); return box;
 };
-M.resetLink = () => (M.telDoor() ? h('span', null, 'Telefon raqami bilan ro‘yxatdan o‘tgan bo‘lsangiz, uni ', h('a', { href: '#/tiklash' }, 'o‘zingiz tiklang'), '.') : null);
+M.resetLink = () => (M.telDoor() && !(S.info && S.info.tel === false) ? h('span', null, 'Telefon raqami bilan ro‘yxatdan o‘tgan bo‘lsangiz, uni ', h('a', { href: '#/tiklash' }, 'o‘zingiz tiklang'), '.') : null);
 /* prices on #/ustozlar, only while the door is open */
 M.priceBand = () => { const s = M.sale(); if (!s) return null; return h('section', { class: 'lp-sec', id: 'narx' }, h('h2', null, 'Narxlar'), h('div', { class: 'prices' }, s.plans.map((p) => h('div', null, h('span', null, p.title), h('b', { class: 'num' }, som(p.price))))), h('p', { class: 'more' }, `${s.plans[0].days} kun uchun. Avval 14 kun bepul, karta kerak emas. `, h('a', { href: '#/oferta' }, 'Oferta'))); };
 
 /* ------------------------------------------------------------ #/t/savdo: the owner */
-const WHAT = { settings: 'Sozlama o‘zgardi', signup: 'Yangi kabinet', reset: 'Parol tiklandi', booked: 'To‘lov yozildi', to_refund: 'Qaytariladigan pul', refunded: 'Pul qaytarildi', undone: 'To‘lov bekor qilindi', offer: 'Shaxsiy taklif', free: 'Bepul qilindi', not_free: 'Bepulligi tugatildi', unlink: 'Telefon va Telegram uzildi', add_days: 'Kun qo‘shildi', click_cancelled: 'Click to‘lovni bekor qildi', click_lost: 'Click: buyurtmasi topilmagan to‘lov', click_kept: 'Click to‘lovi joyida' };
+const WHAT = { settings: 'Sozlama o‘zgardi', signup: 'Yangi kabinet', reset: 'Parol tiklandi', booked: 'To‘lov yozildi', to_refund: 'Qaytariladigan pul', refunded: 'Pul qaytarildi', undone: 'To‘lov bekor qilindi', offer: 'Shaxsiy taklif', free: 'Bepul qilindi', not_free: 'Bepulligi tugatildi', unlink: 'Telefon va Telegram uzildi', linked: 'Telefon va Telegram ulandi', add_days: 'Kun qo‘shildi', click_cancelled: 'Click to‘lovni bekor qildi', click_lost: 'Click: buyurtmasi topilmagan to‘lov', click_kept: 'Click to‘lovi joyida' };
 const BACK = { paid_twice: 'ikki marta to‘langan', amount: 'summa buyurtmanikidan boshqa', class_closed: 'kabinet yopilgan', free: 'kabinet bepul', too_early: 'muddatidan oldin to‘langan', changed: 'buyurtma o‘zgargan yoki chegirma muddati o‘tgan', click_cancelled: 'Click bekor qilgan: avval Click ro‘yxatini tekshiring' }, backWhy = (w) => BACK[w] || w || 'davrga yozib bo‘lmadi';
 const ANY = 'min-width:0;overflow-wrap:anywhere';      // a name is typed by the teacher: also a long one without a space stays on the screen
 const saleOwner = () => { if (eight() && S.tme && S.tme.owner) return true; location.hash = '#/t'; return false; };
@@ -1270,10 +1302,10 @@ function addDays() {
     }
     dayKey = null; M.toast(`${r.again ? 'Oldin qo‘shilgan' : 'Qo‘shildi'}: ${r.days} kun, ${r.n} ta kabinet`, 'ok'); setTimeout(() => M.route(true), 0); });
 }
-/* a stolen or passed on Telegram account opens the class no more. Only for those who sign in that way. Once it is cut, a new link is the next step; at: the row of «Ustozlar», where the link is made */
+/* a stolen or passed on Telegram account opens the class no more. Only for those who sign in that way (from step 010 on also a class that came by a link). Once it is cut, a new link is the next step; at: the row of «Ustozlar», where the link is made */
 const cutSay = (t, at) => { const say = 'Uzilgan: yangi havola bering', small = h('p', { class: 'small muted center', style: 'margin:0' }, 'Bergan bo‘lsangiz, qayta kerak emas.');
   return !t.cut || !t.active ? h('p', { class: 'small muted center', id: 'tCut', style: 'margin:0' }, 'Telefon va Telegram uzilgan.') : at ? h('div', { class: 'center', id: 'tCut' }, h('b', null, say), small) : h('div', { class: 'stack' }, h('a', { class: 'btn ghost block', id: 'tCut', href: '#/t/ustozlar/' + t.id }, say, icon('next', 's')), small); };
-M.unlinkBtn = (t, at) => (!eight() || !t || t.source !== 'self' ? null : !t.linked ? cutSay(t, at) : h('button', { class: 'btn ghost block', type: 'button', id: 'tUnlink', onclick: async () => {
+M.unlinkBtn = (t, at) => (!eight() || !t || (t.source !== 'self' && !t.linked && !t.cut) ? null : !t.linked ? cutSay(t, at) : h('button', { class: 'btn ghost block', type: 'button', id: 'tUnlink', onclick: async () => {
   if (!(await M.confirm('Telefon raqami va Telegram bilan kirish to‘xtaydi, hamma qurilmalar kabinetdan chiqadi. Keyin ustozga yangi kabinet havolasini bering.', 'Uzish', true, `${t.name}: telefon va Telegram`))) return;
   try { await call('o_teacher_unlink', { p_teacher: t.id }); M.toast('Uzildi. Endi yangi havola bering.', 'ok'); } catch (e) { M.toast(M.msgOf(e), 'bad'); } M.route(true); } }, 'Telefon va Telegramni uzish'));
 const OST = { open: 'ochiq', reserved: 'Click o‘tkazmoqda', expired: 'muddati o‘tgan', cancelled: 'bekor qilingan' };
@@ -1306,7 +1338,7 @@ M.saleCard = (st) => { if (!eight()) return null; const card = (id, href, ic, t,
   return st.owner ? card('ownSale', '#/t/savdo', 'chart', 'Savdo', S.info.sale && S.info.sale.open ? 'Ochiq: to‘lovlar, takliflar, sozlash' : 'Yopiq: ro‘yxatdan o‘tish va to‘lovni sozlash') : M.paying() ? card('myPlan', '#/t/obuna', 'calendar', 'Obuna', lineOf(M.paying())[1]) : null; };
 
 M.on(/^boshlash$/, () => viewJoin('new')); M.on(/^tiklash$/, () => viewJoin('reset'));
-M.on(/^t\/obuna$/, viewPlan, 'teacher'); M.on(/^t\/savdo$/, viewSale, 'teacher'); M.on(/^t\/savdo\/(\d+)$/, viewSaleOne, 'teacher');
+M.on(/^t\/obuna$/, viewPlan, 'teacher'); M.on(/^t\/ulash$/, viewLink, 'teacher'); M.on(/^t\/savdo$/, viewSale, 'teacher'); M.on(/^t\/savdo\/(\d+)$/, viewSaleOne, 'teacher');
 })();
 /* DEMO-LAW · privacy page (#/maxfiylik) and the printed consent slip. Drafts: a lawyer reads both before other teachers' real students come. */
 (function () {

@@ -1,4 +1,4 @@
-window.M = { build: '43f8d1a0ef' };
+window.M = { build: '1dfe09f768' };
 /* DEMO-LAW · core: DOM helpers, icons, API, storage, queue, theme, sounds, router, page frame.
    Plain JS, no build step. Everything lives on window.M so the page scripts can share it. */
 (function () {
@@ -501,7 +501,7 @@ const PAGES = [
   { re: /^t$/, keep: 1, ask: () => [['t_overview']].concat(LS.get('tw') ? [] : [['t_materials']], !LS.get('tw') && ver() >= 7 ? [['o_teachers']] : [], !LS.get('tw') && ver() >= 8 ? [['o_sales']] : []) },      // tw: this device belongs to a teacher who was invited; the owner asks more
   { re: /^t\/oquvchilar$/, keep: 1, ask: some('t_students') }, { re: /^t\/oquvchi\/([1-9]\d{4})$/, keep: 1, ask: (p, id) => [['t_student', { p_id: id }]].concat(LS.get('tw') ? [['t_materials']] : []) },
   { re: /^t\/topshiriqlar$/, keep: 1, ask: some('t_materials', 't_maps', 't_students') }, { re: /^t\/reyting$/, keep: 1, ask: () => [['t_students']].concat(LS.get('rgrp') != null ? [['t_ranking', { p_group: LS.get('rgrp') }]] : []) },
-  { re: /^t\/faollik$/, keep: 1, ask: some('t_activity') }, { re: /^t\/mehmonlar$/, keep: 1, ask: () => (LS.get('tw') ? [] : [['t_guests'], ['t_settings']]) }, { re: /^t\/sozlamalar$/, ask: some('t_settings') }, { re: /^t\/ustozlar(\/\d+)?$/, ask: some('o_teachers') }, { re: /^t\/(obuna|savdo|savdo\/\d+|material\/[a-z0-9-]+(\/[a-z0-9-]+)?)$/ },
+  { re: /^t\/faollik$/, keep: 1, ask: some('t_activity') }, { re: /^t\/mehmonlar$/, keep: 1, ask: () => (LS.get('tw') ? [] : [['t_guests'], ['t_settings']]) }, { re: /^t\/sozlamalar$/, ask: some('t_settings') }, { re: /^t\/ustozlar(\/\d+)?$/, ask: some('o_teachers') }, { re: /^t\/(obuna|ulash|savdo|savdo\/\d+|material\/[a-z0-9-]+(\/[a-z0-9-]+)?)$/ },
   { re: /^t\/(qogoz|natijalar|skaner|testlar)$/, ask: some('t_tests', 't_students') },
 ];
 /* the step somebody opens: its material is asked together with the home page when the last home page says so. Only a guess: what is open is decided by the new answer, and the server refuses what is closed */
@@ -2275,13 +2275,14 @@ async function material(id) {
   const t = tok(), k = shutKey(); let m; try { m = await rpc('s_material', { p_token: t, p_material: id }); } catch (e) { if (e.code === 'read_only') LS.put(k, [...new Set(LS.json(k, []).concat(id))]); throw e; }
   if (LS.json(k, []).includes(id)) LS.del(k); m._at = Date.now(); if (tok() === t) S.mat[id] = m; return m;
 }
-/* What was refused because the class is closed ('shut:<ID>'): the cards say «Hozir yopiq» instead of «Boshlash». The home data does not tell it, so home and the page of mocks ask quietly for what was refused; the first of it that opens again clears the list.
+/* What was refused because the class is closed ('shut:<ID>'): the cards say «Hozir yopiq» instead of «Boshlash». Before step 010 the home data does not tell it, so home and the page of mocks ask quietly for what was refused; the first of it that opens again clears the list.
    An exam that waits or runs is never called closed: it can still be sent */
 const shutKey = () => 'shut:' + M.meId();
-M.isShut = (s) => LS.json(shutKey(), []).includes(s.m) && !(s.k === 'mock' && (M.examWaits(s.m, s.x) || M.examRuns(s.m, s.x)));
+const shutList = () => (S.home && S.home.shut) || LS.json(shutKey(), []);      // 010: the home data says it, for every student and before the first tap; then nothing is asked and nothing is kept
+M.isShut = (s) => shutList().includes(s.m) && !(s.k === 'mock' && (M.examWaits(s.m, s.x) || M.examRuns(s.m, s.x)));
 let asking = false;
 M.shutAsk = async () => {
-  const k = shutKey(); if (asking) return; asking = true;
+  const k = shutKey(); if (S.home && S.home.shut) { LS.del(k); return; } if (asking) return; asking = true;
   try { for (const id of LS.json(k, [])) { try { await material(id); M.news('s', 's/mocklar'); return; } catch (e) { if (e.code === 'not_found') LS.put(k, LS.json(k, []).filter((x) => x !== id)); else if (e.code !== 'paused') return; } } } finally { asking = false; }
 };
 
