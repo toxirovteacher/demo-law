@@ -1,4 +1,4 @@
-if (window.M && M.build === 'dee138d558') {
+if (window.M && M.build === '43f8d1a0ef') {
 /* DEMO-LAW · QR code generator (byte mode, versions 1–40, error correction L/M/Q/H, best mask).
    Written for the printed login cards; follows ISO/IEC 18004. M.qr(text) → { size, dark(x, y) }, M.qrPath(qr, x, y, cell) → SVG path data. */
 (function () {
@@ -424,7 +424,7 @@ function addStudents(after) {
       }
       saving = false; ta.value = ''; if (gone) finish(); else m.close();   // closed while saving: the new codes are shown all the same
     } catch (e) {   /* what is stored leaves the list, so a second try adds nobody twice */
-      const more = k ? ` ${k} tasi qo‘shildi, qolgan ${rows.length} tasi ro‘yxatda turibdi.` : ''; fill(err, M.planWhy(e, more) || M.msgOf(e) + more);
+      const more = k ? ` ${k} tasi qo‘shildi, qolgan ${rows.length} tasi ro‘yxatda turibdi.` : ''; if (e.code === 'plan_full') await M.planFresh(true); fill(err, M.planWhy(e, more, rows.length) || M.msgOf(e) + more);
       if (k) { ta.value = rows.map((r) => [r.id, r.name, r.phone].filter(Boolean).join(' ')).join('\n'); ta.oninput(); } M.busy(go, false, 'Qo‘shish'); saving = false;
       if (gone && by === M.tTok()) { M.toast(err.textContent, 'bad'); finish(); }
     }
@@ -438,7 +438,7 @@ const sendCode = async (s) => { const x = { title: 'DEMO-LAW', text: `${s.name},
 const sendBtn = (s, attrs, label) => { const b = h('button', Object.assign({ type: 'button', onclick: async () => { if (!(await sendCode(s))) return; b.setAttribute('aria-label', `Yuborildi: ${s.name}`); fill(b, icon('check', 's'), h('span', label ? null : { class: 'tiny', style: 'font-weight:650' }, 'Yuborildi')); if (!label) b.style.color = 'var(--ok)'; } }, attrs), icon('send', 's'), label); return b; };
 function showNew(list) {
   const code = list.some((s) => s.code);
-  const m = M.modal({ title: 'Yangi o‘quvchilar', body: [h('p', { class: 'muted' }, code ? 'Har biriga kartasini yoki havolasini bering. Kod faqat birinchi kirishda kerak.' : 'Har biriga ID ni bering. Birinchi kirishda ular o‘z parolini yaratadi.'),
+  const m = M.modal({ title: 'Yangi o‘quvchilar', body: [h('p', { class: 'muted' }, code ? 'Har biriga kartasini yoki havolasini bering. Kod faqat birinchi kirishda kerak.' : 'Har biriga ID ni bering. Birinchi kirishda ular o‘z parolini yaratadi.'), M.overNote ? M.overNote() : null,
     h('div', { class: 'card flat scroll-x' }, h('table', { class: 'tbl', id: 'newTbl' }, h('thead', null, h('tr', null, h('th', null, 'O‘quvchi'), h('th', { class: 'num' }, code ? 'ID va kod' : 'ID'), code ? h('th', null) : null)),
       h('tbody', null, list.map((s) => h('tr', null, h('td', null, s.name, h('div', { class: 'tiny muted' }, s.group || '')), h('td', { class: 'num' }, h('b', null, s.id), code ? h('div', { style: 'white-space:nowrap' }, M.fmtCode(s.code)) : null), code ? h('td', null, sendBtn(s, { class: 'iconbtn', style: 'width:auto;min-width:44px;height:auto;min-height:44px', 'aria-label': `Yuborish: ${s.name}` })) : null)))))],
     foot: [h('button', { class: 'btn ghost grow', onclick: () => m.close() }, 'Yopish'), h('button', { class: 'btn gold grow', onclick: () => printCards(list) }, icon('doc', 's'), 'Kartalarni chop etish')] });
@@ -678,6 +678,8 @@ M.teacherIn = (r, viaLink) => {
   M.Q.flush(); M.snd('done'); location.hash = viaLink && r.code ? '#/t/k/' + r.code : '#/t';
 };
 
+/* in through the own link: the owner may have cut the phone number off meanwhile, so what this device knew about it counts no more ('x': teachers with a phone number do come here) */
+const noTel = (r) => { if (LS.get('bytel') === String(r.no)) LS.set('bytel', 'x'); };
 async function viewDoor(raw) {
   const code = raw.toUpperCase(); if (!M.many()) { location.hash = '#/ustoz'; return; }
   const main = M.page({ title: 'Ustoz kabineti', back: '#/ustozlar', cls: 'narrow' }); M.loading(main);
@@ -706,7 +708,7 @@ async function viewDoor(raw) {
     M.busy(go, true, '');
     try {
       const r = await rpc('teacher_setup', { p_code: code, p_login: null, p_password: pw.inp.value, p_name: name });
-      if (r.ok) { if (!r.owner) { LS.set('keep', r.no); if (LS.get('bytel') === String(r.no)) LS.set('bytel', 'x'); }      // a new link: whether the phone number still opens this class is not known here
+      if (r.ok) { if (!r.owner) { LS.set('keep', r.no); if (r.name !== d.name) LS.set('nobot', r.no); noTel(r); }      // another name: the server takes the phone number and Telegram off the class (teachers_successor); the same name: not known here
         if (t && !r.owner) await rpc('t_settings_save', { p_token: r.token, p_set: { teacher: r.name, tg: t } }).catch(() => M.toast('Telegram saqlanmadi. Uni Sozlamalarda yozing.', 'bad')); return M.teacherIn(r, true); }
       if (r.err === 'old_link') { fill(main, oldLink()); return; } err.textContent = M.msgOf(r.err); M.snd('no');
     } catch (x) { err.textContent = M.msgOf(x); }
@@ -721,7 +723,7 @@ function pwForm(code, err) {
   setTimeout(() => pw.inp.focus(), 60);
   return h('form', { class: 'card', onsubmit: async (e) => {
     e.preventDefault(); err.textContent = ''; M.busy(go, true, '');
-    try { const r = await rpc('teacher_signin', { p_password: pw.inp.value, p_code: code }); if (r.ok) return M.teacherIn(r, true);
+    try { const r = await rpc('teacher_signin', { p_password: pw.inp.value, p_code: code }); if (r.ok) { noTel(r); return M.teacherIn(r, true); }
       if (r.err === 'blocked' || r.err === 'old_link') return M.route(true); err.textContent = r.err === 'bad_login' ? 'Parol noto‘g‘ri.' : M.msgOf(r.err); M.snd('no'); }
     catch (x) { err.textContent = M.msgOf(x); }
     M.busy(go, false, 'Kirish');
@@ -817,8 +819,8 @@ M.ownerCards = (st) => (!M.many() ? null : [st.owner ? h('a', { class: 'card row
   st.code ? h('div', { class: 'card', id: 'myLink' }, h('h2', null, 'Mening havolam'), h('p', { class: 'small muted' }, howIn()), h('p', { class: 'linkbox num' }, M.kabinetLink(st.code)),
     h('div', { class: 'row', style: 'gap:8px' }, sendMine(st.code, 'mySend'), h('button', { class: 'btn ghost', type: 'button', onclick: () => M.copy(M.kabinetLink(st.code), 'Havola nusxalandi') }, icon('copy', 's'), 'Nusxalash'))) : null]);
 /* the server does not say whether a class has a phone number. Seen here at the sign-in: said plainly; a class with a plan: only «if»; the others came by a link */
-const howIn = () => (S.tme && LS.get('bytel') === String(S.tme.no) ? 'Boshqa telefon yoki kompyuterda telefon raqamingiz va parolingiz bilan kirasiz. Shu havola va parol bilan ham kirish mumkin. Uni hech kimga bermang.'
-  : M.paying() ? 'Telefon raqami bilan ro‘yxatdan o‘tgan bo‘lsangiz, boshqa telefon yoki kompyuterda ham raqam va parol bilan kirasiz. Shu havola va parol bilan ham kirish mumkin. Uni hech kimga bermang.'
+const howIn = () => (S.tme && LS.get('bytel') === String(S.tme.no) ? 'Boshqa telefon yoki kompyuterda ro‘yxatdan o‘tgan telefon raqamingiz va parolingiz bilan kirasiz. Shu havola va parol bilan ham kirish mumkin. Uni hech kimga bermang.'
+  : M.paying() ? 'Telefon raqami bilan ro‘yxatdan o‘tgan bo‘lsangiz, boshqa telefon yoki kompyuterda ham o‘sha raqam va parol bilan kirasiz. Shu havola va parol bilan ham kirish mumkin. Uni hech kimga bermang.'
   : 'Boshqa telefon yoki kompyuterda shu havola va parolingiz bilan kirasiz. Uni hech kimga bermang.');
 
 M.on(/^ustoz\/([0-9A-Za-z]{8})$/, viewDoor);
@@ -926,6 +928,8 @@ const qr = (url, say) => { const q = M.qr(url, 'M'), n = q.size + 4; return h('f
 const hello = (h1, p) => h('div', { class: 'hello' }, M.mark(), h('h1', null, h1), p ? h('p', null, p) : null);
 /* the seller: a teacher asks him, sends him the receipt. null = he has given no way to reach him, then nothing on the page may lead there */
 const seller = (tg, t = 'Telegramda yozish') => (tg ? Object.assign({ t, href: M.tgUrl(tg), tg }, ext) : M.askTeacher(t)), sellerLink = (w, cls, label) => h('a', { class: cls, href: w.href, target: w.target, rel: w.rel }, label || w.t);
+/* a sentence that is true for the way there is: Telegram, or only a phone number; without any no button */
+const askLine = (w, q, none) => (w ? `${q} Platforma egasiga ${/^tel:/.test(w.href) ? 'qo‘ng‘iroq qiling' : 'yozing'}.` : `${q} ${none}`);
 const errBox = () => h('div', { class: 'err', role: 'alert' }), num = (t) => +String(t).replace(/\D/g, '');
 
 /* ------------------------------------------------------------ the state of a class, and the slim line on every teacher page */
@@ -933,7 +937,10 @@ const KEYS = ['state', 'until', 'max', 'plan', 'plan_title', 'held', 'since', 'n
 M.paying = () => { const p = !M.demo && S.tme && !S.tme.owner && S.tme.plan; return p && p.state !== 'free' ? p : null; };
 const readOnly = () => (M.paying() || {}).state === 'read_only'; M.readOnly = readOnly;
 const full = (p) => (p.next ? Math.ceil((new Date(p.next.ends) - Date.now()) / DAY) : p.days);      // days that are paid, the next period too
+/* she said «To‘ladim», or Click is at it: the order waits for the seller, and every page says so (the order comes with t_plan) */
+const inCheck = (o) => (o ? { paid: !!(o.said || o.status === 'reserved'), busy: o.status === 'reserved' } : { paid: false, busy: false });
 function lineOf(p) {
+  if (p.paid) { const rest = () => lineOf(Object.assign({}, p, { paid: false }))[1]; return ['', `To‘lov tekshirilmoqda${p.held ? ', kabinet ishlayapti' : p.state === 'grace' ? `, yana ${p.days} kun ishlaydi` : p.state === 'read_only' ? ': faqat o‘qish' : ', ' + rest().replace(/^./, (c) => c.toLowerCase())}`]; }      // what is left of the days is said all the same
   if (p.held) return ['', 'Muddat tugagan, kabinet ishlayapti'];
   if (p.state === 'trial') return p.next ? ['', 'Obuna to‘langan'] : [p.days <= 4 ? 'warn' : '', waiting(p) ? 'Bepul sinov: 14 kun' : p.days <= 1 ? 'Bepul sinov: oxirgi kun' : `Bepul sinov: ${p.days} kun qoldi`];
   if (p.state === 'active') return [full(p) <= 7 ? 'warn' : '', full(p) <= 1 ? 'Obuna: oxirgi kun' : `Obuna: ${full(p)} kun qoldi`];
@@ -947,22 +954,27 @@ M.planBar = () => {
   if (!eight() || M.demo || !S.tme || S.tme.owner || (S.tme.plan && S.tme.plan.state === 'free')) return null;
   const box = h('div', { id: 'planBox' }); if (/^#\/t\/obuna/.test(location.hash)) return null; setTimeout(() => { drawLine(); M.planFresh(); }, 0); return box;
 };
-/* the numbers come with the sign-in check; asked again after five minutes, or at once when something was changed here (now) */
-let asking = null;
+/* the numbers come with the sign-in check, the order only with t_plan (it knows everything the sign-in check says of a plan): asked once, again after five minutes, while a payment is checked after half a minute, or at once when something was changed here (now) */
+let asking = null; const pick = (x) => { const p = inCheck(x.order); for (const k of KEYS) p[k] = x[k]; return p; };
 M.planFresh = (now) => {
   const me = S.tme; if (!eight() || M.demo || !me || me.owner || !M.tTok()) return Promise.resolve();
   if (asking) return now ? asking.then(() => M.planFresh(true)) : asking;
-  if (!me.planAt && me.plan) me.planAt = Date.now(); if (!now && me.plan && Date.now() - me.planAt < 3e5) return Promise.resolve(); me.planAt = Date.now();
-  return (asking = rpc('whoami', { p_token: M.tTok() }).then((w) => { if (w && w.role === 'teacher' && w.plan && S.tme === me) { me.plan = w.plan; drawLine(); } }).catch(() => {}).finally(() => { asking = null; }));
+  if (!me.planAt && me.plan) me.planAt = Date.now(); if (!now && me.plan && (me.plan.state === 'free' || 'paid' in me.plan) && Date.now() - me.planAt < (me.plan.paid ? 3e4 : 3e5)) return Promise.resolve(); me.planAt = Date.now();
+  return (asking = rpc('t_plan', { p_token: M.tTok() }).then((x) => { if (x && x.state && S.tme === me) { me.plan = pick(x); drawLine(); drawShut(); const e = document.querySelector('#myPlan .small'); if (e && M.paying()) fill(e, lineOf(M.paying())[1]); } }).catch(() => {}).finally(() => { asking = null; }));
 };
-M.planReady = () => (S.tme && S.tme.plan ? Promise.resolve() : M.planFresh());      // right after a sign-in it is not known yet
+M.planReady = () => (!S.tme || !S.tme.plan ? M.planFresh() : readOnly() && !('paid' in S.tme.plan) ? M.beside(M.planFresh()) : Promise.resolve());      // right after a sign-in it is not known yet
 /* why something was refused, with the way out */
 const WHY = {
   read_only: () => (M.paying() && M.paying().state === 'grace' ? 'Obuna muddati tugagan: yangi o‘quvchi qo‘shilmaydi.' : M.MSG.read_only),
   plan_full: () => 'O‘quvchilar soni chegaraga yetdi. Yana qo‘shish uchun kattaroq tarif kerak.', not_in_trial: () => M.MSG.not_in_trial };
-M.planWhy = (e, more) => { const w = WHY[e && e.code]; return w && !M.demo && M.tTok() ? [w() + (more || '') + ' ', h('a', { href: '#/t/obuna' }, 'Obuna sahifasi')] : null; };
+/* how many more fit, where the answer is sure: the same rule as guard_students in the database. left: names still on the list */
+const room = () => { const p = M.paying(); return !p || p.busy || (p.next && p.next.max < p.max) ? 0 : Math.max(0, (p.state === 'trial' && !p.next ? 60 : p.max + 2) - p.used); };
+M.planWhy = (e, more, left) => { const w = WHY[e && e.code], n = w && left && e.code === 'plan_full' ? room() : 0; if (n && n < left && !M.demo && M.tTok()) return [`${(more || '').trim()} Yana ${n} nafar qo‘shish mumkin, ro‘yxatda ${left} ta ism bor. `.trim() + ' ', h('a', { href: '#/t/obuna' }, 'Obuna sahifasi')]; return w && !M.demo && M.tTok() ? [w() + (more || '') + ' ', h('a', { href: '#/t/obuna' }, 'Obuna sahifasi')] : null; };
 M.planStop = (e) => (!WHY[e && e.code] || e.code === 'plan_full' ? null : h('div', { class: 'card center', id: 'planStop' }, icon('lock', 'l'), h('h2', null, e.code === 'read_only' ? 'Muddat tugagan' : 'Bu material sinovga kirmaydi'),
   h('p', { class: 'muted' }, e.code === 'read_only' ? 'Kabinet faqat o‘qish uchun ochiq. Savollar to‘lovdan keyin yana ochiladi.' : 'Sinov davrida faqat sinov uchun ajratilgan materiallar ochiq.'), h('a', { class: 'btn', href: '#/t/obuna' }, 'Obuna sahifasi')));
+/* more students than the plan is for (two more are let in): paying for the same plan again needs the number of the plan */
+const overSay = (p) => (p && p.state === 'active' && !p.held && !p.next && p.used > p.max ? `Shu tarifni uzaytirish uchun faol o‘quvchilar ${p.max} nafardan oshmasin, hozir ${p.used} nafar.` : '');
+M.overNote = () => { const box = h('div'); if (M.paying()) M.planFresh().then(() => { const t = overSay(M.paying()); if (t) fill(box, h('div', { class: 'proof', id: 'overNote' }, icon('info'), h('div', null, t))); }); return box; };
 /* read only: what still works, what does not */
 const list = (cls, ic, l) => h('ul', { class: 'rules ' + cls }, l.map((x) => h('li', null, icon(ic, 's'), h('span', null, x))));
 function whatWorks(p) {
@@ -970,7 +982,9 @@ function whatWorks(p) {
   return h('div', { class: 'two' }, h('div', null, h('h3', null, 'Ishlaydi'), list('', 'check', ['Natijalar, reyting va hisobotlar', 'Natijalarni yuklab olish va chop etish', 'O‘quvchini o‘chirish', kids ? `O‘quvchilar boshlagan ishini tugatadi: ${day(end)} gacha` : null].filter(Boolean))),
     h('div', null, h('h3', null, 'Yopiq'), list('no', 'lock', ['Yangi topshiriq berish', 'Yangi o‘quvchi qo‘shish', 'Yangi qog‘oz test natijasi', kids ? 'O‘quvchilar uchun yangi topshiriqlar' : 'O‘quvchilar uchun topshiriqlar'])));
 }
-M.shutCard = () => (readOnly() ? h('section', { class: 'card', id: 'roCard' }, h('h2', null, 'Kabinet faqat o‘qish uchun ochiq'), whatWorks(M.paying()), h('a', { class: 'btn', href: '#/t/obuna' }, 'Obuna sahifasi')) : null);
+M.shutCard = () => { if (!readOnly()) return null; const p = M.paying();
+  return h('section', { class: 'card', id: 'roCard' }, h('h2', null, p.paid ? 'To‘lov tekshirilmoqda' : 'Kabinet faqat o‘qish uchun ochiq'), p.paid ? h('p', { class: 'muted' }, 'To‘lov tasdiqlangach, kabinet yana to‘liq ochiladi. Hozircha faqat o‘qish uchun ochiq.') : null, whatWorks(p), h('a', { class: 'btn', href: '#/t/obuna' }, p.paid ? 'Buyurtmani ko‘rish' : 'Obuna sahifasi')); };
+const drawShut = () => { const e = document.getElementById('roCard'), n = e && (M.paying() || {}).paid && M.shutCard(); if (n) e.replaceWith(n); };
 
 /* ------------------------------------------------------------ #/t/obuna */
 /* the days as the bubbles of an answer sheet: filled = still there */
@@ -988,11 +1002,27 @@ function headOf(p) {
   if (p.state === 'grace') return [`Obuna tugadi, yana ${p.days} kun ishlaydi`, `${day(p.until)} gacha hammasi ochiq, faqat yangi o‘quvchi qo‘shilmaydi.${p.pay === null ? '' : ' Keyin kabinet faqat o‘qish uchun ochiq qoladi.'}`];
   return ['Kabinet faqat o‘qish uchun ochiq', 'Hech narsa o‘chirilmaydi. To‘lovdan keyin hammasi yana ochiladi.'];
 }
+/* the server does not say whether a class has Telegram. A new link takes it off only when somebody with another name opens the class with it (viewDoor in owner.js remembers that); where it is not known: only «if» */
+const botNote = (p) => { const no = String((S.tme || {}).no); if (p.state === 'free' || LS.get('bytel') === no) return null;
+  return h('p', { class: 'small muted', id: 'botNote', style: 'margin:12px 0 0' }, (LS.get('nobot') === no ? 'Bot xabarlari ulanmagan.' : 'Kabinetga havola bilan kirgan bo‘lsangiz, bot xabarlari ulanmagan bo‘lishi mumkin.') + ' Muddatni shu yerda ko‘rasiz.'); };
 function stateCard(p, ordered) {
   const [h2, say] = headOf(p), pct = p.max ? Math.min(100, Math.round(p.used / p.max * 100)) : 0, run = !p.held && (p.state === 'trial' || p.state === 'active') && !(p.state === 'trial' && p.next);
   return h('section', { class: 'card pst ' + (p.held ? '' : p.state), id: 'planState' }, h('h2', null, h2), h('p', { class: 'muted' }, say), run ? bubbles(waiting(p) ? 14 : p.days, p.state === 'trial' ? 14 : 30) : null,
-    p.max ? h('div', { class: 'use' }, h('div', { class: 'row between' }, h('span', null, 'Faol o‘quvchilar'), h('b', { class: 'num' }, `${p.used} / ${p.max}`)), h('div', { class: 'bar' + (p.used >= p.max ? ' max' : '') }, h('i', { style: `width:${pct}%` })), p.state === 'active' && p.used >= p.max ? h('p', { class: 'small muted' }, 'Tarifdan 2 nafar ortiq o‘quvchi ham qo‘shiladi.') : null) : null,
+    p.max ? h('div', { class: 'use' }, h('div', { class: 'row between' }, h('span', null, 'Faol o‘quvchilar'), h('b', { class: 'num' }, `${p.used} / ${p.max}`)), h('div', { class: 'bar' + (p.used >= p.max ? ' max' : '') }, h('i', { style: `width:${pct}%` })), p.state === 'active' && p.used >= p.max ? h('p', { class: 'small muted' }, 'Tarifdan 2 nafar ortiq o‘quvchi ham qo‘shiladi.', overSay(p) ? ' ' + overSay(p) : null) : null) : null,
+    botNote(p),
     p.state === 'read_only' && !ordered ? whatWorks(p) : null);      // an order is open: how to pay comes first
+}
+/* An order that nobody reported as paid is gone from the answer when its time is over. This device remembers the last one, so that somebody who has paid finds the way: number, sum and end, nothing else */
+const ordKey = () => 'ord:' + S.tme.no;
+function lapsed(x) {
+  const o = x.order, n = x.payments.length; if (o) { LS.put(ordKey(), { id: o.id, amount: o.amount, until: o.until, n }); return null; }
+  const k = LS.json(ordKey(), null); if (!k) return null; const late = Date.now() - new Date(k.until); if (late < 0 || late > 30 * DAY || n !== k.n) { LS.del(ordKey()); return null; } return k;      // gone before its time: paid or cancelled
+}
+function oldOrder(k, w, close) {      // «yopilgan»: its time is over, or it was cancelled on another device; that is not known here
+  const no = short(k.id), text = `Buyurtma ${no}, ${som(k.amount).replace(/\u00a0/g, ' ')}. Pul o‘tkazganman, buyurtma yopilgan.`;
+  return h('section', { class: 'card', id: 'oldOrder' }, h('p', { style: 'margin:0' }, `Oldingi buyurtma № ${no} yopilgan. To‘lagan bo‘lsangiz, qayta to‘lamang${w ? `, ${/^tel:/.test(w.href) ? 'qo‘ng‘iroq qiling' : 'yozing'}.` : ': platforma egasiga ayting.'}`),
+    w ? h('a', { class: 'btn ghost block', style: 'margin-top:12px', href: w.tg ? `${w.href}?text=${encodeURIComponent(text)}` : w.href, target: w.target, rel: w.rel }, icon(w.tg ? 'send' : 'phone', 's'), w.tg ? 'Sotuvchiga yozish' : w.t) : null,
+    h('button', { class: 'btn ghost block', type: 'button', style: 'margin-top:8px', onclick: close }, 'Yopish'));
 }
 /* one order: what, how much, how; the money itself goes to the seller's official page or account, never through this site.
    «To‘ladim» is written down in the database: the order then waits for the seller on every device */
@@ -1014,14 +1044,14 @@ function orderCard(d, act) {
           h('li', null, h('b', null, 'Izohga buyurtma raqamini yozing'), h('div', { class: 'row ono' }, h('code', { class: 'num' }, no), h('button', { class: 'btn ghost', type: 'button', id: 'copyNo', onclick: () => M.copy(no, 'Raqam nusxalandi') }, icon('copy', 's'), 'Nusxalash'))),
           h('li', null, h('b', null, 'To‘laganingizni bildiring'), h('div', { class: 'stack' }, h('button', { class: 'btn soft block', type: 'button', id: 'iPaid', onclick: (e) => act.said(true, e.currentTarget) }, icon('check', 's'), 'To‘ladim'), receipt('ghost'))))] : null,
         h('p', { class: 'small muted' }, 'Faqat shu sahifadagi ma’lumot bo‘yicha to‘lang.')],
-    res && Date.now() - new Date(o.reserved_at || Date.now()) < 36e5 ? null : h('p', { class: 'row between small ofoot' }, h('span', { class: 'muted' }, res ? 'Pul yechilmagan bo‘lsa:' : o.said && o.credit ? 'Narx chekdagi sana bo‘yicha tekshiriladi.' : `Buyurtma ${day(o.until)}, ${M.fmtTime(o.until)} gacha turadi.`), h('button', { class: 'link', type: 'button', id: 'orderNo', onclick: act.cancel }, 'Bekor qilish')));
+    res && Date.now() - new Date(o.reserved_at || Date.now()) < 36e5 ? null : h('p', { class: 'row between small ofoot' }, h('span', { class: 'muted' }, res ? 'Pul yechilmagan bo‘lsa:' : o.said && o.credit ? 'Narx chekdagi sana bo‘yicha tekshiriladi.' : `Buyurtma ${day(o.until)}, ${M.fmtTime(o.until)} gacha turadi.${said ? '' : ' To‘lagan bo‘lsangiz, «To‘ladim»ni bosing, aks holda buyurtma yopiladi.'}`), h('button', { class: 'link', type: 'button', id: 'orderNo', onclick: act.cancel }, 'Bekor qilish')));
 }
 function planRows(d, act) {
   const best = d.plans.filter((p) => p.fits && !p.own).sort((a, b) => a.max - b.max)[0], w = seller(d.offer_tg), cur = d.state === 'active' ? d.plan : d.next && d.next.plan;
   const later = (p) => (d.state === 'trial' && d.next ? (cur === p.id ? (early(d) ? `To‘langan ${span(d.next)} kun sinov tugagach boshlanadi, kechi bilan ${day(d.next.starts)}.` : `To‘langan: ${day(d.next.starts)} dan ${day(d.next.ends)} gacha.`) : `Keyingi to‘lov ${early(d) ? 'kechi bilan ' : ''}${day(plus(d.next.ends, -7))} dan ochiladi.`) : d.next ? 'Bu davr va keyingisi to‘langan.' : d.until ? `Keyingi to‘lov ${day(plus(d.until, -7))} dan ochiladi.` : 'Hozir olib bo‘lmaydi.');
   return d.plans.map((p) => { const ordered = d.order && d.order.plan === p.id && d.order.max === p.max, fit = p === best && !p.why && !ordered && cur !== p.id, no = !p.fits ? `Sizda ${d.used} nafar faol o‘quvchi bor, bu tarifga sig‘maydi.` : p.why === 'too_early' ? later(p) : p.why === 'ask_owner' ? M.MSG.ask_owner : p.why ? 'Hozir olib bo‘lmaydi.' : null;
     return h('div', { class: 'plan' + (fit ? ' fit' : '') + (no ? ' off' : ''), 'data-plan': p.id }, h('div', { class: 'grow' }, h('b', null, p.title), h('div', { class: 'pr num' }, p.credit && !no ? [h('s', null, som(p.price)), ' ', som(p.amount)] : som(p.price), h('small', null, ` / ${p.days} kun`)),
-        no ? h('small', { class: 'wy' }, no) : p.credit ? h('small', { class: 'wy' }, `Qolgan kunlaringiz hisobga olindi: ${som(p.credit)}.`) : null),
+        no ? [h('small', { class: 'wy' }, no), !p.fits && p.id === d.plan && !d.next ? h('a', { class: 'keepn', href: '#/t/oquvchilar' }, `Shu tarifda qolish uchun ${d.used - p.max} nafar o‘quvchini «Faol»dan chiqaring`) : null] : p.credit ? h('small', { class: 'wy' }, `Qolgan kunlaringiz hisobga olindi: ${som(p.credit)}.`) : null),
       h('div', { class: 'pact' }, p.own ? h('span', { class: 'badge go' }, 'Siz uchun') : cur === p.id ? h('span', { class: 'badge done' }, 'Hozirgi') : fit ? h('span', { class: 'badge new' }, 'Sizga mos') : null,
         no && p.fits && p.why === 'ask_owner' && w ? sellerLink(w, 'btn ghost') : no ? null : h('button', { class: 'btn' + (fit || p.own ? '' : ' ghost'), type: 'button', disabled: !d.pay || ordered, onclick: (e) => act.order(p.id, e.currentTarget) }, ordered ? 'Tanlangan' : cur === p.id ? `Yana ${p.days} kunga uzaytirish` : 'Tanlash'))); });
 }
@@ -1029,7 +1059,7 @@ const PST = { to_refund: ['warn', 'qaytariladi'], refunded: ['', 'qaytarilgan'] 
 async function viewPlan() {
   if (!eight() || S.tme.owner) { location.hash = eight() ? '#/t/savdo' : '#/t'; return; }
   const main = M.page({ title: 'Obuna', back: '#/t/sozlamalar', tabs: 'teacher' }); M.loading(main);
-  const get = async () => { const x = await call('t_plan'); if (S.tme && !S.tme.owner) { S.tme.plan = {}; for (const k of KEYS) S.tme.plan[k] = x[k]; S.tme.planAt = Date.now(); } return x; }, err = h('div', { class: 'err', id: 'planErr', role: 'alert' });
+  const get = async () => { const x = await call('t_plan'); if (S.tme && !S.tme.owner) { S.tme.plan = pick(x); S.tme.planAt = Date.now(); x.old = lapsed(x); } return x; }, err = h('div', { class: 'err', id: 'planErr', role: 'alert' });
   let d = await get(), busy = false, wasSlow = false; if (!main.isConnected) return;
   const paidN = (x) => x.payments.filter((p) => p.state === 'booked').length;
   const again = async () => { if (busy) return; const x = await get().catch(() => null); if (!x || busy || !main.isConnected || (JSON.stringify(x) === JSON.stringify(d) && slow(d.order) === wasSlow)) return; const more = paidN(x) > paidN(d); d = x; draw(); if (more) { M.snd('cert'); M.toast('To‘lov qabul qilindi. Obuna ochildi.', 'ok'); window.scrollTo(0, 0); } };
@@ -1038,11 +1068,11 @@ async function viewPlan() {
       if (why && why.code === 'expired' && err.isConnected) { err.textContent = M.msgOf(why); M.snd('no'); err.scrollIntoView({ block: 'center' }); } else if (why) M.toast(M.msgOf(why), 'bad'); },      // the order is gone from the page: what to do now stays there to be read
     order: async (id, b) => { err.textContent = ''; busy = true; M.busy(b, true, ''); let why = null; try { await call('t_order', { p_plan: id }); } catch (e) { why = e; }
       const x = await get().catch(() => null); busy = false; if (!main.isConnected) return; if (x) d = x; draw(); if (why) { err.textContent = M.msgOf(why); M.snd('no'); err.scrollIntoView({ block: 'center' }); } else { const o = document.getElementById('order'); if (o) o.scrollIntoView({ block: 'start', behavior: M.reduced() ? 'auto' : 'smooth' }); } },
-    cancel: async () => { if (!(await M.confirm('To‘lab bo‘lgan bo‘lsangiz, bekor qilmang.', 'Ha, bekor qilish', true, 'Buyurtmani bekor qilish'))) return; busy = true; try { await call('t_order_cancel'); } catch (e) { M.toast(M.msgOf(e), 'bad'); } const x = await get().catch(() => null); busy = false; if (x && main.isConnected) { d = x; draw(); } } };
+    cancel: async () => { if (!(await M.confirm('To‘lab bo‘lgan bo‘lsangiz, bekor qilmang.', 'Ha, bekor qilish', true, 'Buyurtmani bekor qilish'))) return; busy = true; try { await call('t_order_cancel'); LS.del(ordKey()); } catch (e) { M.toast(M.msgOf(e), 'bad'); } const x = await get().catch(() => null); busy = false; if (x && main.isConnected) { d = x; draw(); } } };
   function draw() {
     wasSlow = slow(d.order);
     const free = d.state === 'free', w = seller(d.offer_tg), paidUp = d.state === 'active' || !!d.next, top = d.plans.filter((p) => !p.own).reduce((a, p) => Math.max(a, p.max), 0);
-    fill(main, stateCard(d, !!d.order), d.order ? orderCard(d, act) : null,
+    fill(main, stateCard(d, !!d.order), d.order ? orderCard(d, act) : d.old ? oldOrder(d.old, seller(d.offer_tg, 'Qo‘ng‘iroq qilish'), () => { LS.del(ordKey()); d.old = null; draw(); }) : null,
       d.plans.length ? h('section', { class: 'card', id: 'plans' }, h('h2', null, d.order ? 'Boshqa tarif' : 'Tariflar'), h('p', { class: 'small muted' }, 'Har birida ustozlar uchun ochilgan barcha testlar, qog‘oz testni tekshirish va hisobotlar bor.'), d.pay ? null : h('div', { class: 'proof', id: 'noPay' }, icon('info'), h('div', null, 'Hozir to‘lov qabul qilinmaydi.')),
           planRows(d, act), err, !w ? null : h('div', { class: 'planx' }, h('div', { class: 'grow' }, h('b', null, `${top} nafardan ko‘p o‘quvchi`), h('small', { class: 'wy' }, 'Shaxsiy taklif: soni va narxi kelishiladi.')), sellerLink(w, 'btn ghost')),
           h('p', { class: 'small ofoot' }, h('a', { href: '#/oferta' }, 'Oferta: shartlar va pulni qaytarish')))
@@ -1063,6 +1093,7 @@ async function viewJoin(kind) {
   try { S.info = await rpc('app_info'); } catch (e) { /* what is known already is good enough */ } if (!main.isConnected) return;
   const put = (...x) => { fill(main, h('div', { class: 'auth' }, x)); window.scrollTo(0, 0); }, w = M.askTeacher('Telegramda yozish');
   const shut = () => put(h('div', { class: 'card center', id: 'joinShut' }, h('h2', null, isNew ? 'Ro‘yxatdan o‘tish hozir yopiq' : 'Parolni bu yerda tiklab bo‘lmaydi'), h('p', { class: 'muted' }, isNew ? 'Kabinetni ' + M.whoOpens() : 'Platforma egasidan yangi kabinet havolasini so‘rang.'), w ? h('a', { class: 'btn block', href: w.href, target: w.target, rel: w.rel }, w.t) : null, isNew ? h('a', { class: 'btn ghost block', href: '#/namuna' }, 'Namuna sinfni ochish') : null));
+  const noTg = () => (isNew ? null : h('div', { class: 'card center', id: 'noOldTg' }, h('p', { style: 'margin:0' }, askLine(w, 'Eski Telegram hisobingiz yo‘qmi?', 'Platforma egasidan yangi havola so‘rang.')), w ? h('a', { class: 'btn ghost block', style: 'margin-top:12px', href: w.href, target: w.target, rel: w.rel }, w.t) : null));
   const known = M.tTok() ? S.tme || await rpc('whoami', { p_token: M.tTok() }).catch(() => null) : null; if (!main.isConnected) return;
   if (known && known.role === 'teacher') { put(h('div', { class: 'card center', id: 'joinIn' }, h('h2', null, `Bu qurilmada ${known.name} kabineti ochiq`), h('div', { class: 'stack' }, h('a', { class: 'btn block', href: '#/t' }, 'Kabinetga o‘tish'),
     h('button', { class: 'btn ghost block', type: 'button', onclick: () => { const t = M.tTok(); LS.del('t'); S.tme = null; M.forget(); rpc('logout', { p_token: t }).catch(() => {}); M.route(true); } }, isNew ? 'Undan chiqib, yangi kabinet ochish' : 'Undan chiqib, parolni tiklash')))); return; }
@@ -1077,7 +1108,7 @@ async function viewJoin(kind) {
     const last = LS.json('signup', null), nm = h('input', { class: 'inp', id: 'jName', maxlength: '60', autocomplete: 'name', placeholder: 'Karimova Nodira', value: (last && last.name) || '' }), err = errBox(), next = h('button', { class: 'btn block big', type: 'submit', id: 'jNext' }, 'Davom etish'); if (say) err.textContent = say;
     put(isNew ? hello('14 kun bepul', '60 nafargacha o‘quvchi. Karta so‘ralmaydi.') : hello('Parolni tiklash', 'Kabinet ochgan Telegram hisobingiz kerak bo‘ladi.'), h('form', { class: 'card', onsubmit: async (e) => { e.preventDefault(); err.textContent = ''; const name = nm.value.trim(); if (isNew && name.length < 2) { err.textContent = 'Ism-familiyangizni yozing.'; nm.focus(); return; }
       M.busy(next, true, ''); try { if (await begin(isNew ? name : '')) return toBot(); return shut(); } catch (x) { if (x.code === 'closed') return shut(); err.textContent = jSay(x); } M.busy(next, false, 'Davom etish'); } },
-      isNew ? h('label', { class: 'field' }, h('span', null, 'Ism-familiya'), nm, h('div', { class: 'hint' }, 'O‘quvchilarning kirish kartalarida shu ism yoziladi.')) : h('p', { style: 'margin-top:0' }, 'Telegram raqamingizni tasdiqlaydi, keyin shu yerda yangi parol qo‘yasiz.'), err, next),
+      isNew ? h('label', { class: 'field' }, h('span', null, 'Ism-familiya'), nm, h('div', { class: 'hint' }, 'O‘quvchilarning kirish kartalarida shu ism yoziladi.')) : h('p', { style: 'margin-top:0' }, 'Telegram raqamingizni tasdiqlaydi, keyin shu yerda yangi parol qo‘yasiz.'), err, next, isNew ? h('p', { class: 'small muted center', style: 'margin:12px 0 0' }, 'Sinov davrida faqat sinov uchun ajratilgan materiallar ochiq.') : null), noTg(),
       isNew ? h('p', { class: 'center' }, 'Kabinetingiz bormi? ', h('a', { href: '#/ustoz?tel' }, 'Kirish')) : null);
   }
   /* 2: Telegram confirms the number */
@@ -1085,7 +1116,7 @@ async function viewJoin(kind) {
     const x = begun(kind); if (!x) return first(); const url = `${M.tgUrl(x.bot)}?start=${x.start}`; on = 'bot';
     put(hello('Raqamni Telegramda tasdiqlang'), h('div', { class: 'card' }, h('ol', { class: 'jsteps' }, h('li', null, 'Botni oching va ', h('b', null, 'Start'), ' tugmasini bosing.'), h('li', null, h('b', null, 'Raqamni yuborish'), ' tugmasini bosing.'), h('li', null, 'Bot bergan kod bilan shu sahifaga qayting.')),
         h('a', Object.assign({ class: 'btn block big', id: 'jBot', href: url }, ext), icon('send', 's'), 'Telegram botini ochish'), qr(url, 'Telegram telefoningizda bo‘lsa, kamerani shu kodga tuting'), h('p', { class: 'jwait', role: 'status' }, h('span', { class: 'spin dark' }), 'Tasdiqlashingiz kutilmoqda')),
-      h('div', { class: 'row between' }, h('button', { class: 'link', type: 'button', onclick: restart }, 'Boshidan boshlash'), h('button', { class: 'link', type: 'button', id: 'jHave', onclick: () => toCode() }, 'Kod keldi')));
+      h('div', { class: 'row between' }, h('button', { class: 'link', type: 'button', onclick: restart }, 'Boshidan boshlash'), h('button', { class: 'link', type: 'button', id: 'jHave', onclick: () => toCode() }, 'Kod keldi')), noTg());
   }
   /* 3: the code and the password */
   function toCode() {
@@ -1098,7 +1129,7 @@ async function viewJoin(kind) {
       M.busy(go, true, ''); on = null;
       try {
         const r = await rpc('signup_finish', { p_key: x.key, p_code: c, p_name: x.name || null, p_password: pw.inp.value, p_offer: isNew ? true : null });
-        if (r.ok) { LS.del('signup'); telIn(r); if (!isNew) M.toast('Yangi parol saqlandi. Boshqa qurilmalardagi kirishlar yopildi.', 'ok'); return; }
+        if (r.ok) { LS.del('signup'); telIn(r); if (!isNew) M.toast('Yangi parol saqlandi. Kirish raqami o‘zgarmadi: ro‘yxatdan o‘tgan raqamingiz bilan kirasiz. Boshqa qurilmalardagi kirishlar yopildi.', 'ok'); return; }
         if (r.err === 'code_old') { if (lost) { LS.del('signup'); return taken(false); } return old(x); } if (r.err === 'phone_taken') { LS.del('signup'); return taken(true); } if (r.err === 'closed') return shut(); if (r.err === 'bad_name') return first(J.bad_name);
         no(jSay(r.err), r.err === 'bad_code' ? code : null);
       } catch (er) { lost = lost || !!er.net; no(jSay(er)); }
@@ -1118,12 +1149,12 @@ async function viewJoin(kind) {
 /* under the password form of #/ustoz: teachers who signed up themselves come with their phone number. While the sale is closed nobody else has one, so it shows only on a device where somebody came in that way before ('bytel').
    The addresses #/ustoz?tel and #/tiklash work all the same: whoever signed up by phone is not locked out when the sale is closed again */
 M.telDoor = () => eight() && !!(M.sale() || LS.get('bytel') || /\?tel\b/.test(location.hash));
-const telIn = (r) => { LS.set('bytel', r.no); M.teacherIn(r, true); };      // the number of the class, not of the phone
+const telIn = (r) => { LS.set('bytel', r.no); if (LS.get('nobot') === String(r.no)) LS.del('nobot'); M.teacherIn(r, true); };      // the number of the class, not of the phone
 M.phoneIn = () => {
   if (!M.telDoor()) return null; const box = h('div', { id: 'phBox', style: 'margin-top:14px' });
   const open = () => { const nm = h('input', { class: 'inp', id: 'phNum', type: 'tel', inputmode: 'tel', autocomplete: 'username', placeholder: '+998 90 123 45 67' }), pw = M.pwField({ id: 'phPw', autocomplete: 'current-password', placeholder: 'Parol' }), err = errBox(), go = h('button', { class: 'btn block big', type: 'submit', id: 'phGo' }, 'Kirish');
     fill(box, h('form', { class: 'card', onsubmit: async (e) => { e.preventDefault(); err.textContent = ''; const p = tel9(nm.value); if (!p) { err.textContent = M.MSG.phone_format; nm.focus(); return; } M.busy(go, true, '');
-      try { const r = await rpc('teacher_signin_phone', { p_phone: p, p_password: pw.inp.value }); if (r.ok) return telIn(r); err.textContent = r.err === 'bad_login' ? 'Telefon raqami yoki parol noto‘g‘ri.' : M.msgOf(r.err); M.snd('no'); } catch (x) { err.textContent = M.msgOf(x); } M.busy(go, false, 'Kirish'); } },
+      try { const r = await rpc('teacher_signin_phone', { p_phone: p, p_password: pw.inp.value }); if (r.ok) return telIn(r); err.textContent = r.err === 'bad_login' ? 'Telefon raqami yoki parol noto‘g‘ri. Ro‘yxatdan o‘tgan raqamingizni yozing.' : M.msgOf(r.err); M.snd('no'); } catch (x) { err.textContent = M.msgOf(x); } M.busy(go, false, 'Kirish'); } },
       h('h2', null, 'Telefon raqami bilan'), h('label', { class: 'field' }, h('span', null, 'Telefon raqami'), nm), h('label', { class: 'field' }, h('span', null, 'Parol'), pw.el), err, go, h('p', { class: 'center', style: 'margin:14px 0 0' }, h('a', { href: '#/tiklash' }, 'Parolni unutdim'))), start()); return nm; };
   const start = () => (M.sale() ? h('p', { class: 'center', style: 'margin:14px 0 0' }, 'Kabinetingiz yo‘qmi? ', h('a', { href: '#/boshlash' }, 'Bepul boshlash')) : null);
   if (/\?tel\b/.test(location.hash)) setTimeout(() => { const n = open(); setTimeout(() => n.focus(), 90); }, 0);
@@ -1163,7 +1194,9 @@ async function viewSale() {
   const ends = (next) => (held && canPay(next) && !canPay(s) ? ' ' + `${held} ta sinfning muddati tugagan: ular hozir faqat o‘qish holatiga o‘tadi.` : '');
   /* what the front pages know about the sale is asked again; until the answer is here the old one stays */
   const news = () => rpc('app_info').then((i) => { S.info = i; if (main.isConnected) drawTop(); }).catch(() => { S.info = null; });
-  const off = (o) => o.status === 'cancelled', owed = d.list.flatMap((t) => (t.orders || []).filter((o) => o.said || o.status === 'open' || o.status === 'reserved').map((o) => ({ t, o }))).sort((a, b) => off(a.o) - off(b.o) || !!b.o.said - !!a.o.said), due = owed.filter((x) => !off(x.o)).length;      // who says «paid» stands first, what was cancelled after it last
+  /* its money is written down as «to give back»: it stands in that card, not here too, until she says anew that she has paid. A payment does not name its order, so only where the class has no other one: nothing booked, and not the second payment of a paid order (those are not in t.orders). In doubt both are shown */
+  const inBack = (t, o) => t.orders.length === 1 && !(t.pays || []).some((y) => y.state === 'booked') && (t.pays || []).some((y) => { const l = y.state === 'to_refund' && y.why !== 'paid_twice' && d.log.find((k) => k.what === 'to_refund' && k.data && k.data.payment === y.id); return l && new Date(l.at) >= new Date(o.said || o.at); });
+  const off = (o) => o.status === 'cancelled', owed = d.list.flatMap((t) => (t.orders || []).filter((o) => (o.said || o.status === 'open' || o.status === 'reserved') && !inBack(t, o)).map((o) => ({ t, o }))).sort((a, b) => off(a.o) - off(b.o) || !!b.o.said - !!a.o.said), due = owed.filter((x) => !off(x.o)).length;      // who says «paid» stands first, what was cancelled after it last
   sw.onchange = async () => { const on = sw.checked, miss = CHECK().filter((x) => !x[0]).map((x) => x[1]), next = Object.assign({}, s, { open: on }); sw.checked = s.open;
     if (!(await M.confirm(on ? `Narxlar va «Bepul boshlash» hammaga ko‘rinadi.${miss.length ? ` Hali yetishmaydi: ${miss.join(', ')}.` : ''}${ends(next)}` : 'Ro‘yxatdan o‘tish, buyurtma va to‘lov to‘xtaydi. To‘langan davrlar davom etadi, muddati tugaganlar ham yopilmaydi.' + (due ? ` ${due} ta buyurtma to‘lov kutmoqda: pul kelsa, «To‘landi» deb yozaverasiz.` : ''), on ? 'Ochish' : 'Yopish', !on || miss.length > 0, on ? 'Savdoni ochish' : 'Savdoni yopish'))) return;
     try { s = await call('o_sale_set', { p_set: { open: on } }); news(); M.toast(on ? 'Savdo ochildi' : 'Savdo yopildi', 'ok'); } catch (e) { M.toast(M.msgOf(e), 'bad'); } drawTop(); };
