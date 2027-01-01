@@ -1,4 +1,4 @@
-window.M = { build: '1c8ad65b04' };
+window.M = { build: 'bbd74d8972' };
 /* DEMO-LAW · core: DOM helpers, icons, API, storage, queue, theme, sounds, router, page frame.
    Plain JS, no build step. Everything lives on window.M so the page scripts can share it. */
 (function () {
@@ -1579,6 +1579,8 @@ M.loadHome = loadHome;
    An item waits ("due") until the student answers that question right: in the list's own practice or in a later attempt. */
 /* spaced: a right answer brings the question back in 3 days, then in 7; right on three different days = fixed; wrong = from the start */
 const GAPS = [3, 7], dayAt = (plus) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + (plus || 0)); return d.getTime(); };
+/* answers given in the practice of mistakes today: on this phone only, for the daily goal */
+const bump = () => { const k = 'bugun:' + M.meId(), t = dayAt(0), x = LS.json(k, null); LS.put(k, { d: t, n: (x && x.d === t ? x.n : 0) + 1 }); };
 const isDue = (x) => x.due && !(x.next > Date.now());
 M.xato = {
   key: () => 'xato:' + ((M.S.me && M.S.me.id) || (LS.json('me', null) || {}).id || ''),
@@ -1640,7 +1642,28 @@ const countUp = (el, key, to) => {
 };
 
 /* ------------------------------------------------------------ home: the dashboard */
-function heroCard(d) {
+const GOAL = 20;
+const todayN = (p) => { const t = dayAt(0), x = LS.json('bugun:' + M.meId(), null); return ((p && p.attempts) || []).filter((a) => a.kind !== 'cards' && Date.parse(a.at) >= t).reduce((s, a) => s + a.total, 0) + (x && x.d === t ? x.n : 0); };
+function goalPart(d, p) {
+  if (!d.maps.length || !p) return null;
+  const n = todayN(p), full = n >= GOAL, due = M.xato.stats().due;
+  return h('div', { class: 'daygoal' + (full ? ' full' : ''), id: 'goal' },
+    h('div', { class: 'go-t' }, h('b', null, 'Bugungi maqsad'), h('span', null, full ? 'Bajarildi!' : `yana ${GOAL - n} ta savol`)),
+    h('div', { class: 'go-n' }, h('strong', null, n), h('i', null, `/ ${GOAL} savol`), full ? icon('check') : null),
+    h('div', { class: 'go-b', role: 'progressbar', 'aria-label': 'Bugungi maqsad', 'aria-valuemin': 0, 'aria-valuemax': GOAL, 'aria-valuenow': Math.min(n, GOAL) }, h('i', { style: `width:${Math.min(100, n / GOAL * 100)}%` })),
+    due ? h('a', { class: 'btn big block white', id: 'goalGo', href: '#/s/xatolar', onclick: () => M.snd('open') }, `${due} ta xatoni takrorlash`, icon('next', 's')) : null);
+}
+/* four big doors under the next step */
+function doors(d, p) {
+  const st = d.maps.length ? M.mockStats(d, p) : [], e = M.examNext(), x = M.xato.stats(), dr = d.maps.filter(M.isDrill), one = st.length === 1 ? st[0] : null;
+  const door = (c, ic, t, say, href) => h('a', { class: `hq ${c}`, href, onclick: (ev) => { M.snd('open'); const to = c === 'd-drill' && dr.length && document.querySelector('.drl'); if (to) { ev.preventDefault(); to.scrollIntoView({ behavior: M.reduced() ? 'auto' : 'smooth' }); } } }, h('span', { class: 'do-i' }, icon(ic)), h('b', null, t), h('small', null, say));
+  return h('nav', { class: 'hqs', 'aria-label': 'Tez kirish' },
+    st.length ? door('d-mock', 'clock', 'Mock imtihon', `${st.filter((m) => m.done).length}/${st.length} topshirildi`, one ? `#/s/map/${one.map.id}` : '#/s/mocklar') : null,
+    d.maps.length ? door('d-xato dxato', 'xbook', 'Xatolarim', !x.all ? 'Hali xato yo‘q' : x.due ? `${x.due} ta xato takrorlashni kutmoqda` : x.later ? 'Bugungisi tugadi' : 'Hammasi tuzatilgan', '#/s/xatolar') : null,
+    dr.length ? door('d-drill', 'layers', 'Mavzu mashqlari', `${dr.length} ta mavzu`, '#/s') : d.maps.length ? door('d-drill', 'chart', 'Tahlil', 'Kuchli va zaif mavzular', '#/s/tahlil') : null,
+    door('d-law', 'scale', 'Qonunlar', e ? e.say : '40 ta hujjat', '#/qonunlar'));
+}
+function heroCard(d, p) {
   const me = d.me, guest = me.kind === 'guest', lv = M.level(me.xp), nx = M.LEVELS[lv.i + 1];
   const all = d.maps.reduce((s, m) => s + m.steps.length, 0), dn = d.maps.reduce((s, m) => s + m.done.length, 0), pc = all ? Math.round(dn / all * 100) : 0;
   const hr = new Date().getHours(), hi = hr < 11 ? 'Xayrli tong' : hr < 17 ? 'Salom' : 'Xayrli kech';
@@ -1649,13 +1672,15 @@ function heroCard(d) {
   const cta = guest ? 'Hamma uchun ochilgan topshiriqlar. Guruhga qo‘shilish uchun ustozga yozing.'
     : me.gap ? ['🎯 Keyingi o‘ringacha ', h('span', { style: 'white-space:nowrap' }, `yana ${me.gap} km`)] : !me.xp ? '⚡ Birinchi km ni hozir bosib o‘ting' : me.of > 1 ? '🏆 Birinchi o‘rindasiz — shunday davom eting!' : '🏆 Guruh reytingida birinchisiz';
   const xpB = h('b', { class: 'num' }, me.xp);
-  const el = h('section', { class: 'sthero' },
+  const el = h('section', { class: 'sthero hero1' },
     h('div', { class: 'sh-top' },
       h('a', { class: 'sh-av', href: '#/s/profil', 'aria-label': 'Profil' }, M.ava(me.avatar, me.xp)),
       h('div', { class: 'sh-hi' }, h('small', null, hi + ','), h('h1', null, firstName(me.name)),
         h('div', { class: 'sh-meta' }, guest ? [h('span', null, 'Mehmon'), h('span', null, `${daysLeft} kun qoldi`)] : [h('span', null, 'ID ' + me.id), h('span', null, me.group || 'Guruhsiz')],
           h('span', { class: 'sh-fire' + (me.streak.cur ? ' on' : ''), title: `${me.streak.cur} kun ketma-ket` }, icon('flame', 's'), `${me.streak.cur} kun`))),
       h('div', { class: 'sh-ring', title: 'Umumiy progress' }, ringSvg(pc), h('div', null, h('b', null, pc + '%'), h('small', null, 'bajarildi')))),
+    goalPart(d, p));
+  const low = h('section', { class: 'sthero low' },
     h('div', { class: 'sh-stats' },
       guest ? h('div', null, h('b', null, daysLeft), h('span', null, 'kun qoldi'))
         : h('a', { href: '#/s/reyting' }, h('b', null, me.rank || 1, h('i', null, '-o‘rin')), h('span', null, `${me.of || 1} kishi ichida`)),
@@ -1666,7 +1691,7 @@ function heroCard(d) {
       h('div', { class: 'prog gold' }, h('i', { style: `width:${lvPct}%` }))),
     h('p', { class: 'sh-cta' }, cta));
   setTimeout(() => countUp(xpB, 'xpseen:' + me.id, me.xp), 120);
-  return el;
+  return [el, low];
 }
 /* are the full answers of the last hand-in still on this phone, and the step they belong to (none while its questions are paused: the page would be closed) */
 const answersKept = (mt, x) => !!LS.get(M.exKey('korib', mt, x));
@@ -1744,8 +1769,6 @@ function areaTile(a, p) {
 const tilesCard = (p) => h('section', { class: 'dsk' }, h('div', { class: 'dsk-h' }, h('h2', null, 'Yo‘nalishlarim'), h('a', { href: '#/s/tahlil' }, 'Batafsil tahlil', icon('next', 's'))),
   h('div', { class: 'dsk-g' }, [1, 2, 3, 0].map((a) => areaTile(a, p))));
 
-/* one line: the laws, with the next exam's date while there is one */
-const lawLine = () => { const e = M.examNext(); return h('a', { class: 'card row nw dpaper', href: '#/qonunlar', onclick: () => M.snd('open') }, icon('scale'), h('div', { class: 'grow' }, h('b', null, 'Imtihon uchun qonunlar'), h('div', { class: 'small muted' }, e ? `Keyingi imtihon: ${e.test}. ${e.say}.` : '40 ta hujjat, lex.uz havolalari va o‘zgargan moddalar')), icon('next')); };
 /* an exam that has not arrived: said on top, also when its map is gone. A running one only when no map leads to it any more */
 function unsentCard(d) {
   const at = (w) => d.maps.find((m) => m.steps.some((s) => s.m === w.mt && s.x === w.x)), l = M.exams().filter((w) => w.kind !== 'run' || !at(w)); if (!l.length) return null;
@@ -1759,11 +1782,11 @@ async function viewHome() {
   /* the tasks come right after the next step. A full set of mocks gets one block with a bubble per mock; topic drills get one line each */
   const hub = M.hasHub(d), cards = d.maps.filter((m) => !(hub && M.isMock(m)) && !M.isDrill(m)), drl = M.drillHome(d, p);
   const tasks = [1, 2, 3, 0].map((a) => { const ms = cards.filter((m) => m.area === a); return ms.length ? [h('div', { class: 'sec-h' }, h('h2', null, M.AREA[a]), h('span', null, `${ms.filter((m) => stateOf(m) === 'done').length}/${ms.length} tugallangan`)), h('div', { class: 'maps', style: 'margin-bottom:14px' }, ms.map((m) => mapCard(d, m)))] : null; });
-  fill(main, heroCard(d), unsentCard(d),
+  const [top, low] = heroCard(d, p);
+  fill(main, top, unsentCard(d),
     d.maps.length ? nextCard(d, p) : h('div', { class: 'card empty' }, icon('map'), h('h3', null, 'Hali topshiriq yo‘q'), h('p', null, 'Ustoz topshiriq berganda shu yerda paydo bo‘ladi.')),
-    hub ? M.mockHome(d, p) : null, cards.length ? h('h2', { class: 'allh' }, hub || drl ? 'Darslar va topshiriqlar' : 'Barcha topshiriqlar') : null, tasks, drl,
-    d.maps.length ? xatoCard() : null, p ? weekCard(d, p) : null, p && d.maps.length ? tilesCard(p) : null,
-    lawLine(),
+    doors(d, p), hub ? M.mockHome(d, p) : null, cards.length ? h('h2', { class: 'allh' }, hub || drl ? 'Darslar va topshiriqlar' : 'Barcha topshiriqlar') : null, tasks, drl,
+    low, p ? weekCard(d, p) : null, p && d.maps.length ? tilesCard(p) : null,
     d.paper ? h('a', { class: 'card row nw dpaper', href: '#/s/qogoz' }, icon('doc'), h('div', { class: 'grow' }, h('b', null, 'Qog‘oz test natijalari'), h('div', { class: 'small muted' }, `${d.paper} ta natija e’lon qilingan`)), icon('next')) : null);
   M.shutAsk();
 }
@@ -1994,7 +2017,7 @@ async function viewXato() {
         if (chk.dataset.next) { i++; one(); window.scrollTo(0, 0); return; }
         if (val === null || val === '') { M.toast('Avval javob bering'); return; }
         const before = M.xato.all(), ok = xRight(x.q, val), mark = (r) => M.xato.note(Object.assign({}, x, { given: x.q.t === 'choice' ? x.q.o[val] : x.q.t === 'mc' ? `${val}) ${x.q.o['ABCD'.indexOf(val)] || ''}` : x.q.t === 'tf' ? (val ? 'To‘g‘ri' : 'Noto‘g‘ri') : String(val), att: 'p' + Date.now() }), r), now = mark(ok);
-        if (ok) fixed++;
+        if (ok) fixed++; bump();
         M.snd(ok ? 'ok' : 'no'); M.vib(ok ? 25 : [30, 40, 30]);
         box.classList.add(ok ? 'ok' : 'no'); box.querySelectorAll('.opt, .inp').forEach((b) => { b.disabled = true; });
         const good = (w) => h('div', { class: 'xg-ok' }, w && !w.due ? '✓ To‘g‘ri! Uch kun to‘g‘ri javob berdingiz: xato tuzatildi.' : `✓ To‘g‘ri! ${GAPS[((w && w.box) || 1) - 1]} kundan keyin yana so‘raladi.`);

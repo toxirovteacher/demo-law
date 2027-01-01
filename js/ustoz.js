@@ -1,4 +1,4 @@
-if (window.M && M.build === '1c8ad65b04') {
+if (window.M && M.build === 'bbd74d8972') {
 /* DEMO-LAW · QR code generator (byte mode, versions 1–40, error correction L/M/Q/H, best mask).
    Written for the printed login cards; follows ISO/IEC 18004. M.qr(text) → { size, dark(x, y) }, M.qrPath(qr, x, y, cell) → SVG path data. */
 (function () {
