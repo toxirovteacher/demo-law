@@ -1,4 +1,4 @@
-if (window.M && M.build === '69baa75731') {
+if (window.M && M.build === '1c8ad65b04') {
 /* DEMO-LAW · QR code generator (byte mode, versions 1–40, error correction L/M/Q/H, best mask).
    Written for the printed login cards; follows ISO/IEC 18004. M.qr(text) → { size, dark(x, y) }, M.qrPath(qr, x, y, cell) → SVG path data. */
 (function () {
@@ -1396,7 +1396,8 @@ M.on(/^t\/obuna$/, viewPlan, 'teacher'); M.on(/^t\/ulash$/, viewLink, 'teacher')
 (function () {
 'use strict';
 const { h, fill, icon, S } = M;
-const INSIDE = 'Mock test 1: 45 ta savol';
+const INSIDE = '6 ta mock test, har birida 45 ta savol';      // open to them since 1 Jan 2027: mock-1, 2, 3, 6, 7, 8; in the free 14 days only mock-1
+const CHECKED = false;      // true only when a law teacher has approved all of them
 
 const span = (p) => Math.round(p.days / 30), plain = (n) => M.som(n).replace(/\u00a0/g, ' ');
 const hello = (more) => `Assalomu alaykum! ${(S.info && S.info.brand) || 'DEMO-LAW'}’da ustoz kabineti ochmoqchiman.\n${more}\nAvval 14 kun bepul sinab ko‘raman.\nIsmim: `;
@@ -1427,7 +1428,7 @@ const qa = (q, ...a) => h('details', { class: 'nx-q' }, h('summary', null, q), h
 
 async function viewPrices() {
   const sale = M.sale(); if (!sale || !(sale.plans || []).length) { location.replace('#/ustozlar'); return; }
-  const F = M.front, draft = (S.info.materials || []).some((m) => m.title === 'Mock test 1' && m.status === 'draft'), more = M.askTeacher('Telegramda yozish', hello('O‘quvchilarim 60 nafardan ko‘p: ').replace('\nAvval 14 kun bepul sinab ko‘raman.', '')), top = Math.max(...sale.plans.map((p) => p.max));
+  const F = M.front, more = M.askTeacher('Telegramda yozish', hello('O‘quvchilarim 60 nafardan ko‘p: ').replace('\nAvval 14 kun bepul sinab ko‘raman.', '')), top = Math.max(...sale.plans.map((p) => p.max));
   const lp = F.blank('lp-n', `${(S.info && S.info.brand) || 'DEMO-LAW'} — narxlar`, [['#tariflar', 'Tariflar'], ['#imkon', 'Nima ochiladi'], ['#savollar', 'Savollar'], ['#/ustozlar', 'Ustozlar uchun']], 't');
   lp.append(h('div', { class: 'lp-band' }, h('section', { class: 'lp-sec lp-hero nx-hero' }, h('div', null, h('h1', null, 'Test varaqlarini qo‘lda tekshirmang'),
     h('p', { class: 'lead' }, 'Telefon kamerasini tuting: 1–35-javoblar shu zahoti tekshiriladi. Yozma javoblarni siz tasdiqlaysiz.'),
@@ -1440,7 +1441,7 @@ async function viewPrices() {
     feature('img/teacher-camera-m.webp', 'Telefon javoblar varaqasini tekshirmoqda', 'O‘z testingizni tekshirasiz', 'Kalitni kiritasiz, varaqani chop etasiz, telefon tekshiradi. Testlar soni cheklanmagan.', 'nx-own'),
     feature('img/teacher-results-d.webp', 'Natijalar jadvali', 'Natijalar bitta jadvalda', 'Kim nechta topdi, qaysi bo‘limda qiynaldi: o‘zi hisoblanadi.', 'nx-tab'),
     feature('img/sertifikat.webp', 'O‘quvchining sertifikati', 'O‘quvchiga sertifikat', 'Topshiriqni tugatgan o‘quvchi uni telefoniga yuklab oladi. Bu davlat sertifikati emas.', 'nx-cert')),
-  h('p', { class: 'more', id: 'nxInside' }, h('b', null, INSIDE), ` ham ichida: ekranda yoki qog‘ozda, 90 daqiqa.${draft ? ' Savollarini huquqshunos hali tasdiqlamagan.' : ''}`)));
+  h('p', { class: 'more', id: 'nxInside' }, h('b', null, INSIDE), ` ham ichida: ekranda yoki qog‘ozda, 90 daqiqa. Bepul 14 kunda Mock test 1 ochiq.${CHECKED ? '' : ' Savollarini huquqshunos hali tasdiqlamagan.'}`)));
   lp.append(h('section', { class: 'lp-sec' }, h('h2', null, 'Boshlash uch qadam'), h('ol', { class: 'nx-steps' },
     (M.canJoin() ? ['Telefon raqamingiz bilan ro‘yxatdan o‘tasiz.', 'O‘zingizga parol qo‘yasiz.'] : ['Telegramda yozasiz, sizga shaxsiy havola keladi.', 'Havolani ochib, parol qo‘yasiz.']).concat('O‘quvchilaringizni qo‘shasiz: ularga ID va parol yetarli.').map((t) => h('li', null, t)))));
   lp.append(h('section', { class: 'lp-sec', id: 'savollar' }, h('h2', null, 'Savollar'), h('div', { class: 'nx-qs' },

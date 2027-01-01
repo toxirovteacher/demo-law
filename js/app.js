@@ -1,4 +1,4 @@
-window.M = { build: '69baa75731' };
+window.M = { build: '1c8ad65b04' };
 /* DEMO-LAW · core: DOM helpers, icons, API, storage, queue, theme, sounds, router, page frame.
    Plain JS, no build step. Everything lives on window.M so the page scripts can share it. */
 (function () {
